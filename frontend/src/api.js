@@ -6,7 +6,7 @@ export const setCsrf = t => { csrf = t || ''; };
 export const setUnauthorizedHandler = fn => { onUnauthorized = fn; };
 
 export class ApiError extends Error {
-  constructor(message, status, body) { super(message); this.status = status; this.body = body; }
+  constructor(message, status, body, retryAfter) { super(message); this.status = status; this.body = body; this.retryAfter = retryAfter; }
 }
 
 export async function request(method, url, body, { auth = true } = {}) {
@@ -26,7 +26,10 @@ export async function request(method, url, body, { auth = true } = {}) {
   }
   const j = await r.json().catch(() => null);
   if (r.status === 401 && auth) { onUnauthorized(); throw new ApiError('sesja wygasła', 401, j); }
-  if (!r.ok) throw new ApiError((j && (j.error || j.message)) || 'HTTP ' + r.status, r.status, j);
+  if (!r.ok) {
+    const retryAfter = Number(r.headers.get('Retry-After')) || undefined;   // sekundy; serwer wysyła go przy 429
+    throw new ApiError((j && (j.error || j.message)) || 'HTTP ' + r.status, r.status, j, retryAfter);
+  }
   return j;
 }
 
