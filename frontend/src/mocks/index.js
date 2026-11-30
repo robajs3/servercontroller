@@ -11,6 +11,8 @@ let state = 'ONLINE';                        // ONLINE | OFFLINE | BOOTING | SHU
 let since = new Date().toISOString();
 const setState = s => { state = s; since = new Date().toISOString(); };
 
+let loggedIn = true;
+let tries = [];                              // czasy prób logowania (do symulacji limitu 429)
 const SESSION = {
   authenticated: true, csrf: 'mock', user: 'demo', main_name: 'Serwer główny (mock)',
   camera_enabled: false, camera_max_seconds: 60,
@@ -60,14 +62,25 @@ function shutdown(body) {
   return { ok: true, message: 'Wysłano polecenie wyłączenia.' };
 }
 
+// Logowanie: demo / test / 123456. Po 5 próbach w 20 s serwer odpowiada 429 z Retry-After
+function login(body) {
+  const now = Date.now();
+  tries = tries.filter(t => now - t < 20000);
+  if (tries.length >= 5) throw new ApiError('Zbyt wiele żądań, spróbuj za chwilę.', 429, null, Math.ceil((tries[0] + 20000 - now) / 1000));
+  tries.push(now);
+  if (body && body.username === 'demo' && body.password === 'test' && body.code === '123456') { loggedIn = true; return { ok: true }; }
+  throw new ApiError('Nieprawidłowe dane logowania lub konto jest tymczasowo zablokowane', 401, { ok: false });
+}
+
 // [metoda, wzorzec ścieżki, handler(parametr, body)]
 const routes = [
-  ['GET', /^\/api\/session$/, () => SESSION],
+  ['GET', /^\/api\/session$/, () => ({ ...SESSION, authenticated: loggedIn })],
+  ['POST', /^\/api\/login$/, (_, body) => login(body)],
   ['GET', /^\/api\/status$/, () => status()],
   ['GET', /^\/api\/servers\/([^/]+)$/, key => server(key)],
   ['POST', /^\/api\/actions\/wake$/, () => wake()],
   ['POST', /^\/api\/actions\/shutdown$/, (_, body) => shutdown(body)],
-  ['POST', /^\/api\/logout$/, () => ({ ok: true })],
+  ['POST', /^\/api\/logout$/, () => { loggedIn = false; return { ok: true }; }],
 ];
 
 export async function mockRequest(method, url, body) {
