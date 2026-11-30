@@ -143,3 +143,9 @@ textarea.code{width:100%;font:13px ui-monospace,monospace;background:#0b0d11;col
 .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .pill.ok,.pill.warn,.pill.bad{color:#0f1115}
 .chart-sum{font-size:.8rem;margin:.4rem 0 0}
+.tl-bar{cursor:crosshair;touch-action:pan-y}
+.tl-bar:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.tl-cur{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:#60a5fa}
+.tl-detail{min-height:1.4em;margin:.6rem 0 .2rem}
+.tl-sum{display:none;font-size:.78rem}
+@media (max-width:759px){.tl-sum{display:block}}
