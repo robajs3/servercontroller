@@ -72,8 +72,24 @@ function login(body) {
   throw new ApiError('Nieprawidłowe dane logowania lub konto jest tymczasowo zablokowane', 401, { ok: false });
 }
 
-// [metoda, wzorzec ścieżki, handler(parametr, body)]
+// Oś czasu kontenerów: kilka odcinków stanu i znaczników, żeby było co klikać
+function timeline(range) {
+  const hours = { '6h': 6, '24h': 24, '7d': 168, '30d': 720 }[range] || 24;
+  const to = Date.now(), from = to - hours * 3600e3;
+  const at = f => new Date(from + f * hours * 3600e3).toISOString();
+  return {
+    from: new Date(from).toISOString(), to: new Date(to).toISOString(),
+    rows: [
+      { name: 'nginx', segs: [[at(0), at(1), 'up']], marks: [] },
+      { name: 'postgres', segs: [[at(0), at(.4), 'up'], [at(.4), at(.46), 'crashed'], [at(.46), at(1), 'up']], marks: [[at(.46), 'restart']] },
+      { name: 'worker', segs: [[at(0), at(.3), 'stopped'], [at(.3), at(1), 'up']], marks: [[at(.3), 'oom']] },
+    ],
+  };
+}
+
+// [metoda, wzorzec ścieżki, handler(parametr, body, query)]
 const routes = [
+  ['GET', /^\/api\/docker\/timeline$/, (_, __, q) => timeline(q.get('range'))],
   ['GET', /^\/api\/session$/, () => ({ ...SESSION, authenticated: loggedIn })],
   ['POST', /^\/api\/login$/, (_, body) => login(body)],
   ['GET', /^\/api\/status$/, () => status()],
@@ -89,7 +105,7 @@ export async function mockRequest(method, url, body) {
   const path = url.split('?')[0];
   for (const [m, re, fn] of routes) {
     const hit = m === method && path.match(re);
-    if (hit) return structuredClone(fn(hit[1], body));
+    if (hit) return structuredClone(fn(hit[1], body, new URLSearchParams(url.split('?')[1] || '')));
   }
   throw new ApiError(`brak mocka dla ${method} ${path}`, 404);
 }
