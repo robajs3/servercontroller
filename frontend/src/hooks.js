@@ -45,6 +45,25 @@ export function useNow(ms = 1000) {
   return now;
 }
 
+// Odliczanie w sekundach: start(n) ustawia termin, a pozostały czas liczymy z zegara (działa też po uśpieniu karty)
+export function useCountdown() {
+  const [until, setUntil] = useState(null);
+  const [left, setLeft] = useState(0);
+  useEffect(() => {
+    if (until == null) return;
+    const tick = () => {
+      const s = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      setLeft(s);
+      if (s === 0) setUntil(null);
+    };
+    tick();
+    const t = setInterval(tick, 1000);
+    return () => clearInterval(t);
+  }, [until]);
+  const start = useCallback(sec => setUntil(Date.now() + sec * 1000), []);
+  return [left, start];
+}
+
 export function useMsg(okMs = 6000) {
   const [msg, setMsg] = useState(null);
   useEffect(() => {
