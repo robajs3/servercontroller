@@ -17,6 +17,7 @@ def create_app():
         SESSION_COOKIE_SAMESITE="Lax",
         PERMANENT_SESSION_LIFETIME=timedelta(days=14),
         MAIN_NAME=os.getenv("MAIN_NAME", "Serwer główny"),
+        RATELIMIT_HEADERS_ENABLED=True,     # nagłówek Retry-After przy 429 (frontend odlicza czas do kolejnej próby)
     )
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)  # Funnel
     db.init_app(app); csrf.init_app(app); limiter.init_app(app); migrate.init_app(app, db)
