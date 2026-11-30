@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
-import { action, get, qs } from '../api.js';
+import { useState } from 'react';
+import { action, get } from '../api.js';
 import { usePoll } from '../hooks.js';
-import { fmtShort, uptime, mb } from '../format.js';
-import { AgentTabs, Loading, Msg, Pill, RangeButtons, Time, useAgentKey } from '../components/ui.jsx';
+import { uptime, mb } from '../format.js';
+import { AgentTabs, Loading, Msg, Pill, Time, useAgentKey } from '../components/ui.jsx';
+import ContainerTimeline from '../components/ContainerTimeline.jsx';
 import { useSession } from '../session.jsx';
 
 const EVENT_LABEL = { seen: 'wykryty', up: 'uruchomiony', stop: 'zatrzymany', crash: 'AWARIA', restart: 'restart', oom: 'OOM', unhealthy: 'niezdrowy', healthy: 'zdrowy', gone: 'usunięty' };
@@ -51,7 +52,7 @@ function DockerServer({ srv }) {
           </div>
         )}
       </section>
-      <Timeline srv={srv} />
+      <ContainerTimeline srv={srv} />
       <section className="card"><h3>Zdarzenia</h3>
         {!evs.data ? <Loading error={evs.error} /> : !evs.data.length ? <p className="muted">Brak zdarzeń.</p> : (
           <div className="scroll"><table className="rtable flow"><tbody>
@@ -106,37 +107,5 @@ function ContainerTable({ res, onStart, onConfirm, onLogs }) {
         </table>
       ) : st.ok && <p className="muted">Brak kontenerów.</p>}
     </>
-  );
-}
-
-function Timeline({ srv }) {
-  const [range, setRange] = useState('24h');
-  const { data, error } = usePoll(() => get('/api/docker/timeline?' + qs({ server: srv, range })), [srv, range], 30000);
-  const geo = useMemo(() => {
-    if (!data) return null;
-    const a = new Date(data.from).getTime(), span = new Date(data.to).getTime() - a;
-    return t => Math.max(0, Math.min(100, (new Date(t).getTime() - a) / span * 100));
-  }, [data]);
-  return (
-    <section className="card">
-      <div className="row"><h3>Oś czasu</h3><RangeButtons ranges={['6h', '24h', '7d', '30d']} value={range} onChange={setRange} cls="sm" /></div>
-      {error && <p className="err">Nie udało się pobrać danych: {error}</p>}
-      <div>
-        {data && !data.rows.length && <p className="muted">Brak danych. Zdarzenia zbiera worker od swojego uruchomienia.</p>}
-        {data && data.rows.map(r => (
-          <div className="tl-row" key={r.name}>
-            <div className="tl-name" title={r.name}>{r.name}</div>
-            <div className="tl-bar">
-              {r.segs.map(([s, e, st], i) => (
-                <i key={i} className={`s-${st}`} style={{ left: geo(s) + '%', width: Math.max(geo(e) - geo(s), .4) + '%' }}
-                   title={`${st}: ${fmtShort(s)} → ${fmtShort(e)}`} />
-              ))}
-              {r.marks.map(([t, k], i) => <b key={i} style={{ left: geo(t) + '%' }} title={`${k} ${fmtShort(t)}`} />)}
-            </div>
-          </div>
-        ))}
-      </div>
-      <p className="muted"><span className="dot s-up" /> działa <span className="dot s-crashed" /> awaria <span className="dot s-stopped" /> zatrzymany <span className="dot s-mark" /> restart / OOM</p>
-    </section>
   );
 }
