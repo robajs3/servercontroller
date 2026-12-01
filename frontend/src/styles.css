@@ -53,8 +53,6 @@ textarea.code{width:100%;font:13px ui-monospace,monospace;background:#0b0d11;col
 
 .ctrl{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.9rem}
 .ctrl>button{flex:1 1 100%}
-.ctrl form{display:flex;gap:.5rem;flex:1 1 100%}
-.ctrl form input{flex:1;min-width:0;margin:0}
 
 .stack-grid{display:grid;gap:.6rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
 .stackcard{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:.8rem;display:flex;flex-direction:column;gap:.7rem;min-width:0}
@@ -98,8 +96,6 @@ textarea.code{width:100%;font:13px ui-monospace,monospace;background:#0b0d11;col
 @media (min-width:640px){
   .metrics{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
   .ctrl>button{flex:none}
-  .ctrl form{flex:none}
-  .ctrl form input{flex:none;width:11rem}
 }
 
 /* ---------- telefon ---------- */
