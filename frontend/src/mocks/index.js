@@ -4,6 +4,7 @@
 // Mockowane endpointy: session, login, logout, status, servers/<key>, actions/wake|shutdown, docker/timeline, ping, metrics,
 // docker/<key>/containers|events, akcje kontenerów (start/stop/restart) i logi,
 // stacks/<key> (lista, file, save, new, run, job; hasło do zapisu i nowego stosu: test).
+// notifications (+settings), push/delete oraz push/key (zawsze „brak kluczy VAPID”: włączenie push w trybie mock nie działa).
 import { ApiError } from '../api.js';
 
 const ctl = (globalThis.__mock = { fail: false, stale: false, dockerDown: false });
@@ -327,6 +328,53 @@ function stackJob(key, id) {
   return { ok: true, job: { id, stack: j.stack, action: j.action, status: 'done', output, rc: failed ? 1 : 0 } };
 }
 
+// ---- Powiadomienia: ustawienia alertów, urządzenia push, historia ----
+// Włączenie push w przeglądarce wymaga prawdziwych kluczy VAPID, więc mock zgłasza ich brak (configured: false).
+const NOTIF_DEFAULTS = { enabled: true, main_down: true, agent_down: true, containers: true, resolved: true, cpu: 90, ram: 90, disk: 90, temp: 80, hold_min: 3 };
+const NOTIF_FLAGS = ['enabled', 'main_down', 'agent_down', 'containers', 'resolved'];
+const NOTIF_LIMITS = { cpu: [0, 100], ram: [0, 100], disk: [0, 100], temp: [0, 150], hold_min: [1, 60] };
+let notifSettings = { ...NOTIF_DEFAULTS };
+let pushSubs = [
+  { id: 1, device: 'Chrome, Windows', created: ago(30 * 1440), last_ok: ago(12) },
+  { id: 2, device: 'Safari, iPhone', created: ago(9 * 1440), last_ok: ago(95) },
+  { id: 3, device: 'Firefox, Android', created: ago(2 * 1440), last_ok: null },
+];
+// Zgodne z kontenerami z mocka Dockera: worker w pętli restartów, redis po OOM
+const notifActive = [{ since: ago(5), title: 'Kontener worker w pętli restartów (NAS)', detail: '14 restartów, kod wyjścia 1' }];
+const notifEvents = [
+  { ts: ago(5), kind: 'fire', title: 'Kontener worker w pętli restartów (NAS)', detail: '14 restartów, kod wyjścia 1' },
+  { ts: ago(40), kind: 'fire', title: 'Kontener redis padł (NAS)', detail: 'OOM (brak pamięci)' },
+  { ts: ago(130), kind: 'resolve', title: 'CPU serwera GPU wróciło do normy', detail: '41%' },
+  { ts: ago(190), kind: 'fire', title: 'CPU serwera GPU powyżej progu', detail: '93% przez 3 min' },
+];
+
+const notifications = () => ({ configured: false, settings: notifSettings, limits: NOTIF_LIMITS, subs: pushSubs, active: notifActive, events: notifEvents });
+
+// Walidacja jak w backendzie: flagi tylko dla true, progi to liczby całkowite z zakresu, błędy zbiorczo w jednym 400
+function notifSave(body) {
+  const j = body || {}, errors = [], cfg = {};
+  for (const k of NOTIF_FLAGS) cfg[k] = j[k] === true;
+  for (const [k, [lo, hi]] of Object.entries(NOTIF_LIMITS)) {
+    if (!Number.isInteger(j[k])) errors.push(`${k}: podaj liczbę całkowitą`);
+    else if (j[k] < lo || j[k] > hi) errors.push(`${k}: dozwolony zakres ${lo}–${hi}`);
+    else cfg[k] = j[k];
+  }
+  if (errors.length) {
+    const error = 'Nie zapisano: ' + errors.join('; ');
+    throw new ApiError(error, 400, { error });
+  }
+  notifSettings = cfg;
+  return { ok: true, message: 'Zapisano ustawienia alertów.', settings: notifSettings };
+}
+
+function pushDelete(body) {
+  const id = body && body.id;
+  const i = Number.isInteger(id) ? pushSubs.findIndex(s => s.id === id) : -1;
+  if (i < 0) throw new ApiError('Nie znaleziono urządzenia', 404, { error: 'Nie znaleziono urządzenia' });
+  pushSubs.splice(i, 1);
+  return { ok: true };
+}
+
 // [metoda, wzorzec ścieżki, handler(parametr, body, query, dopasowanie)]
 const routes = [
   ['GET', /^\/api\/docker\/timeline$/, (_, __, q) => timeline(q.get('range'))],
@@ -340,6 +388,10 @@ const routes = [
   ['POST', /^\/api\/stacks\/([^/]+)\/new$/, (key, body) => stackNew(key, body)],
   ['POST', /^\/api\/stacks\/([^/]+)\/([^/]+)\/run\/(up|down|pull|restart)$/, (_, __, ___, m) => stackRun(m[1], m[2], m[3])],
   ['GET', /^\/api\/stacks\/([^/]+)\/job\/([^/]+)$/, (_, __, ___, m) => stackJob(m[1], m[2])],
+  ['GET', /^\/api\/notifications$/, () => notifications()],
+  ['POST', /^\/api\/notifications\/settings$/, (_, body) => notifSave(body)],
+  ['GET', /^\/api\/push\/key$/, () => ({ configured: false, key: null })],
+  ['POST', /^\/api\/push\/delete$/, (_, body) => pushDelete(body)],
   ['GET', /^\/api\/ping$/, (_, __, q) => ping(q.get('range'))],
   ['GET', /^\/api\/metrics$/, (_, __, q) => metrics(q.get('server'), q.get('range'))],
   ['GET', /^\/api\/session$/, () => ({ ...SESSION, authenticated: loggedIn })],
