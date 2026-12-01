@@ -30,8 +30,7 @@ hasło + kod 2FA, blokada konta, CSRF, Content-Security-Policy, dziennik zdarze�
 
 | Warstwa | Technologia |
 |---|---|
-| **Frontend (decyzja)** | **React 18 + Vite + TypeScript** jako SPA, React Router, TanStack Query (odpytywanie API), Chart.js przez `react-chartjs-2` (wykresy), PWA (manifest + service worker) |
-| Frontend (stan obecny) | prototyp w szablonach Jinja2 + htmx + Chart.js (biblioteki serwowane lokalnie), **do zastąpienia przez SPA** wg planu poniżej |
+| Frontend | React 18 + Vite (JSX) jako SPA, React Router, własny hook `usePoll` (odpytywanie API), Chart.js używany bezpośrednio przez `ChartCanvas`, PWA (manifest + service worker) |
 | Backend / API | Python 3.12, Flask, Flask-Login, Flask-WTF (CSRF), Flask-Limiter, argon2, pyotp (2FA) |
 | Baza danych | PostgreSQL 16, SQLAlchemy, migracje Alembic (Flask-Migrate) |
 | Zadania w tle | APScheduler (ping, metryki, stan kontenerów, alerty, heartbeat, retencja danych) |
@@ -41,35 +40,49 @@ hasło + kod 2FA, blokada konta, CSRF, Content-Security-Policy, dziennik zdarze�
 | Kamera | go2rtc (USB → MJPEG), proxy w Flasku za logowaniem |
 | Infrastruktura | Docker Compose, Tailscale Funnel (HTTPS) |
 
-### Frontend: React (SPA), plan migracji
+## Frontend: React (SPA)
 
 Wybrałem React, bo panel składa się z powtarzalnych, odświeżanych na żywo widżetów (status, wykresy, tabela
 kontenerów, przyciski sterujące), które naturalnie dzielą się na komponenty i współdzielą stan z API.
-SPA będzie budowane przez Vite, a gotowy bundle serwowany przez Flaska z tego samego origin (to upraszcza sesję i CSRF).
+SPA jest budowana przez Vite, a gotowy bundle serwuje Flask z tego samego origin (to upraszcza sesję i CSRF).
 
-Planowane komponenty:
+### Komponenty i źródło danych
 
-| Komponent | Odpowiada za |
-|---|---|
-| `LoginPage` | logowanie: login, hasło, kod 2FA; obsługa blokady konta |
-| `Dashboard` | układ strony głównej, składa poniższe karty |
-| `ServerStatusCard` | status ONLINE/OFFLINE, opóźnienie, czas od ostatniej zmiany |
-| `ControlButtons` + `ConfirmDialog` | przyciski „Włącz (WoL)” i „Wyłącz” z potwierdzeniem i hasłem |
-| `PingChart` | wykres pingu z wyborem zakresu |
-| `ResourceCard`, `ResourceChart` | CPU, RAM, dyski, temperatury oraz wykres historii |
-| `ContainerTable`, `LogViewer` | lista kontenerów z akcjami i podgląd logów |
-| `ContainerTimeline` | oś czasu awarii |
-| `StackList`, `StackEditor`, `JobOutput` | stosy compose, edytor, wynik operacji |
-| `CameraView` | zdjęcie i podgląd na żywo |
-| `NotificationSettings` | zgoda na push, progi alertów |
+Kolumna „Dane”: **JSON** to prawdziwy endpoint backendu, **mock** to odpowiedź z `src/mocks/` (tryb `npm run dev:mock`).
 
-Etapy migracji: **F1** JSON API `/api/v1/*` dla wszystkich widoków (dziś część endpointów zwraca fragmenty HTML dla htmx);
-**F2** szkielet Vite + React + TS, logowanie, routing, klient API; **F3** Dashboard (status, sterowanie, wykresy, zasoby);
-**F4** Docker, stosy, kamera, PWA i usunięcie szablonów Jinja.
+| Komponent / strona | Odpowiada za | Dane |
+|---|---|---|
+| `pages/Login` | login, hasło, kod 2FA; odliczanie po przekroczeniu limitu żądań (429) | JSON + mock |
+| `Dashboard` | układ strony głównej, składa poniższe karty | n/d |
+| `StatusCard` | status ONLINE/OFFLINE/BOOTING/SHUTTING_DOWN, opóźnienie; przyciski „Włącz (WoL)” i „Wyłącz” zależne od stanu | JSON + mock |
+| `ConfirmDialog` | potwierdzenie z nazwą serwera i hasłem (natywny `<dialog>`) | n/d |
+| `ServerCard` | CPU, RAM, dyski, temperatury serwera | JSON + mock |
+| `PingChart` | wykres pingu | JSON (bez mocka) |
+| `ResourcesChart` | wykres CPU, RAM i temperatury w czasie | JSON (bez mocka) |
+| `RangeButtons` | wybór zakresu wykresów (`aria-pressed`) | n/d |
+| `ChartCanvas` | wspólny wrapper na Chart.js, z opisem tekstowym wykresu | n/d |
+| `ContainerTimeline` | oś czasu awarii (dotyk, mysz, strzałki; podsumowanie na wąskich ekranach) | JSON + mock |
+| `pages/Docker` | tabela kontenerów, akcje, logi, zdarzenia | JSON (bez mocka) |
+| `pages/Stacks` | lista stosów, edytor compose i `.env`, wynik operacji | JSON (bez mocka) |
+| `pages/Camera` + `CameraSnap` | zdjęcie i podgląd na żywo | obrazy `/camera/*` (bez mocka) |
+| `pages/Notifications` + `InstallBanner` | zgoda na push, progi alertów, baner instalacji | JSON (bez mocka) |
+| `Layout`, `ui` (`Msg`, `Updated`), `useMsg` | szkielet, komunikaty z ✕ i znacznik „Zaktualizowano X s temu” | n/d |
+
+### Etapy
+
+- **F1 ✅** JSON API `/api/*` dla wszystkich widoków (bez wersjonowania `/v1`).
+- **F2 ✅** Vite + React, logowanie, routing, wspólny klient API (`api.js`: CSRF, 401, `Retry-After`).
+- **F3 ✅** Dashboard: status, sterowanie, wykresy, zasoby.
+- **F4 w toku:** strony Docker, Stosy, Kamera i Powiadomienia działają na JSON API; do zrobienia: potwierdzenia na `ConfirmDialog` zamiast `window.confirm`, mocki pozostałych endpointów, motyw jasny/ciemny, PWA z ostatnim statusem w cache, edytor stosów z podświetlaniem YAML i podglądem różnic, stan błędu w kamerze.
+
+### Odstępstwa od pierwotnego planu
+
+Pierwotny plan zakładał TypeScript, TanStack Query i `react-chartjs-2`. W kodzie jest JSX, własny hook `usePoll`
+i Chart.js bez nakładki. Czy migrować do TypeScriptu i TanStack Query, ustalam z prowadzącym.
 
 ## Funkcje
 
-Właścicielem wszystkich funkcji jest **@robajs3** (projekt indywidualny). Status: ✅ działa u mnie, 🧪 zaimplementowane i przetestowane automatycznie, ale bez potwierdzenia na docelowym sprzęcie, ⬜ planowane.
+Właścicielem wszystkich funkcji jest **@robajs3** (projekt indywidualny). Status: ✅ działa u mnie, 🧪 zaimplementowane, ale niepotwierdzone na docelowym sprzęcie (zakres testów automatycznych opisuje sekcja [Testy](#testy)), ⬜ planowane.
 
 | Funkcja | Status | Właściciel |
 |---|---|---|
@@ -85,7 +98,6 @@ Właścicielem wszystkich funkcji jest **@robajs3** (projekt indywidualny). Stat
 | [Stosy docker compose](#stosy-docker-compose) | ✅ działa | @robajs3 |
 | [Podgląd z kamery](#podgląd-z-kamery) | 🧪 zaimplementowane, do potwierdzenia na sprzęcie | @robajs3 |
 | [Powiadomienia push i alerty (PWA)](#powiadomienia-push-i-alerty-pwa) | ✅ działa | @robajs3 |
-| [Interfejs w React (SPA)](#interfejs-w-react-spa) | ✅ działa | @robajs3 |
 
 ### Logowanie, 2FA i dziennik zdarzeń
 
@@ -95,7 +107,7 @@ Właścicielem wszystkich funkcji jest **@robajs3** (projekt indywidualny). Stat
 - **Widok:** formularz logowania (login, hasło, kod), przycisk „Wyloguj” w nagłówku.
 - **Dane:** `users` (hash argon2, sekret TOTP, ostatni użyty krok TOTP, licznik błędów, czas blokady), `audit_log` (kto, IP, akcja, czas).
 - **Najtrudniejsze:** panel jest publiczny (Funnel): kod TOTP można użyć tylko raz (atomowy zapis kroku czasowego), blokada konta nie może zdradzać, czy login istnieje, do tego CSRF i limit prób per IP.
-- **Gotowe, gdy:** poprawne dane logują, ten sam kod nie zadziała drugi raz, piąty błąd blokuje konto, każda próba trafia do `audit_log`.
+- **Gotowe, gdy:** poprawne dane logują, ten sam kod nie zadziała drugi raz, piąty błąd blokuje konto, każda próba trafia do `audit_log`; w UI formularz ma etykiety, a po przekroczeniu limitu żądań (429) pokazuje odliczanie zamiast ponawiać wysyłkę.
 
 ### Status serwera głównego
 
@@ -105,7 +117,7 @@ Właścicielem wszystkich funkcji jest **@robajs3** (projekt indywidualny). Stat
 - **Widok:** karta statusu odświeżana co 5 s: kolorowa etykieta, opóźnienie ICMP i TCP, czas od ostatniej zmiany.
 - **Dane:** `ping_samples` (ping + test portu co `PING_INTERVAL`), `status_events` (zmiany stanu).
 - **Najtrudniejsze:** odróżnienie awarii od chwilowej utraty pakietu (próg `FAIL_THRESHOLD`) oraz stany przejściowe z limitami czasu; gdy worker stoi, panel pokazuje „brak danych” zamiast starego statusu.
-- **Gotowe, gdy:** po wyłączeniu serwera status zmienia się na OFFLINE w czasie `FAIL_THRESHOLD × PING_INTERVAL`, a pojedynczy zgubiony pakiet nie daje fałszywego alarmu.
+- **Gotowe, gdy:** po wyłączeniu serwera status zmienia się na OFFLINE w czasie `FAIL_THRESHOLD × PING_INTERVAL`, a pojedynczy zgubiony pakiet nie daje fałszywego alarmu; w UI przyciski WoL i Wyłącz są aktywne tylko w stanie, w którym mają sens (w stanach przejściowych oba nieaktywne).
 
 ### Wykres pingów
 
@@ -135,7 +147,7 @@ Właścicielem wszystkich funkcji jest **@robajs3** (projekt indywidualny). Stat
 - **Widok:** pole hasła z przyciskiem, komunikat wyniku, status „wyłączanie…”.
 - **Dane:** stałe polecenie SSH (klucz ograniczony przez `command=` w `authorized_keys`), `status_events`, `audit_log`.
 - **Najtrudniejsze:** bezpieczeństwo: żadna wartość z żądania HTTP nie trafia do powłoki, klucz może tylko wyłączyć serwer, host jest weryfikowany po kluczu.
-- **Gotowe, gdy:** serwer się wyłącza; złe hasło lub brak tokenu CSRF nie uruchamia SSH, a każda próba jest w `audit_log`.
+- **Gotowe, gdy:** serwer się wyłącza; złe hasło lub brak tokenu CSRF nie uruchamia SSH, a każda próba jest w `audit_log`; w UI potwierdzenie pokazuje nazwę serwera i wymaga hasła.
 
 ### Zasoby serwerów
 
@@ -175,7 +187,7 @@ Właścicielem wszystkich funkcji jest **@robajs3** (projekt indywidualny). Stat
 - **Widok:** poziome paski per kontener (zielony, czerwony, szary) z markerami restartów i OOM oraz lista ostatnich zdarzeń.
 - **Dane:** `container_events` (rodzaj, stan po zdarzeniu, kod wyjścia, szczegóły).
 - **Najtrudniejsze:** Docker nie przechowuje historii, więc zdarzenia wykrywam porównując kolejne odczyty; trzeba odróżnić awarię (kod wyjścia, OOM) od celowego zatrzymania i obsłużyć pętle restartów.
-- **Gotowe, gdy:** ubity kontener pojawia się jako czerwony pas najpóźniej po jednym cyklu odczytu, a zatrzymany świadomie jako szary.
+- **Gotowe, gdy:** ubity kontener pojawia się jako czerwony pas najpóźniej po jednym cyklu odczytu, a zatrzymany świadomie jako szary; w UI szczegóły paska dostępne są dotykiem, myszą i klawiaturą, a na wąskich ekranach pokazuje się podsumowanie.
 
 ### Stosy docker compose
 
@@ -226,16 +238,6 @@ milkną, gdy serwer jest wyłączony (agent o kluczu `MAIN_AGENT_KEY`).
 3. Zaloguj się, wejdź w „Powiadomienia” i kliknij „Włącz powiadomienia”, potem „Wyślij testowe”. Na iPhonie najpierw dodaj panel do ekranu głównego i otwórz go z ikony.
 4. Watchdog (opcjonalnie): załóż „check” w healthchecks.io (albo push monitor w Uptime Kuma), wklej jego adres do `HEARTBEAT_URL` i ustaw powiadomienia w tej usłudze. Worker pinguje go tylko, gdy ping serwera głównego jest świeży, więc brak pingów oznacza, że padł panel, worker, baza albo cały serwer.
 
-### Interfejs w React (SPA)
-
-**Właściciel:** @robajs3 · **Status:** ✅ zrobione
-
-- **Co robi użytkownik:** korzysta z tego samego panelu, ale jako szybkiej aplikacji jednostronicowej bez przeładowań strony.
-- **Widok:** komponenty z tabeli w sekcji „Frontend: React (SPA)”: dashboard, wykresy, przyciski sterujące, tabela kontenerów.
-- **Dane:** JSON API `/api/v1/*` (dziś część widoków zwraca fragmenty HTML dla htmx).
-- **Najtrudniejsze:** przepisanie widoków z zachowaniem sesji, CSRF i obsługi wygasłej sesji oraz pogodzenie CSP z bundlem.
-- **Gotowe, gdy:** wszystkie widoki działają w React, szablony Jinja są usunięte, a testy komponentów przechodzą.
-
 ## Uruchomienie
 
 Wymagania: serwer dodatkowy z Dockerem (compose v2), serwer główny z Ubuntu, opcjonalnie Tailscale (Funnel).
@@ -285,7 +287,7 @@ Panel potrafi wyłączyć serwer i sterować kontenerami (co daje uprawnienia zb
 - **Konto:** hasło (argon2) + kod TOTP, który działa tylko raz, blokada konta po 5 błędach (`LOGIN_MAX_FAILED`, `LOGIN_LOCK_MINUTES`),
   limit prób per IP, ciasteczko sesji `Secure`, `HttpOnly`, `SameSite=Lax`.
 - **Przeglądarka:** ochrona CSRF, `Content-Security-Policy` ze skryptami tylko z własnego origin i z nonce (bez `unsafe-inline` i `unsafe-eval`),
-  HSTS, brak zasobów z CDN (htmx i Chart.js są w `app/static/vendor/` z zapisanymi sumami kontrolnymi). Gdyby CSP coś blokowało,
+  HSTS, brak zasobów z CDN (Chart.js jest w bundlu Vite, `package-lock.json` przypina wersje). Gdyby CSP coś blokowało,
   ustaw `CSP_REPORT_ONLY=1` w `.env`: przeglądarka tylko zgłosi naruszenia w konsoli.
 - **Akcje sterujące:** wyłączanie to stałe polecenie bez parametrów z żądania, klucz SSH ograniczony przez `command=`, weryfikacja klucza hosta,
   ponowne podanie hasła i potwierdzenie w UI. WoL idzie wyłącznie na MAC z konfiguracji. Kontenery i stosy wskazuje się identyfikatorami z listy
@@ -298,27 +300,48 @@ Panel potrafi wyłączyć serwer i sterować kontenerami (co daje uprawnienia zb
 
 ## Testy
 
-Silnik alertów (maszyna stanów, scenariusze na bazie) i lista dozwolonych hostów push: `python -m unittest discover tests`.
+**Backend:** testy obejmują silnik alertów (maszyna stanów, scenariusze na bazie) i listę dozwolonych hostów push.
+Włączanie, wyłączanie serwera, kamera i pozostałe endpointy nie mają testów backendowych.
+
+```
+python -m unittest discover tests
+```
+
 Testy z bazą wymagają osobnej, pustej bazy PostgreSQL o nazwie kończącej się na `test` (czyszczą tabele):
 `TEST_DATABASE_URL=postgresql+psycopg://panel:HASLO@localhost/paneltest python -m unittest discover tests`.
+
+**Frontend:** Vitest + Testing Library, 46 testów: `ConfirmDialog`, `StatusCard`, `Login`, `ContainerTimeline`,
+`timeline.js`, `useMsg`, `Msg`.
+
+```
+cd frontend
+npm test
+```
+
 Ikony PWA odtworzysz poleceniem `python tools/make_icons.py` (Pillow).
 
 ## Praca z repozytorium
 
-Zmiany wprowadzam małymi commitami, jeden logiczny krok na commit, z prefiksem typu: `feat`, `fix`, `refactor`, `docs`, `chore`
+Zmiany wprowadzam małymi commitami, jeden logiczny krok na commit, z prefiksem typu: `feat`, `fix`, `refactor`, `docs`, `chore`, `test`
 (np. `fix(auth): kod TOTP można użyć tylko raz`). Dzięki temu historia pokazuje postęp prac, a pojedynczy krok można łatwo wycofać.
 
 ## Frontend (React)
 
 Interfejs to aplikacja React (Vite) w katalogu `frontend/`; Flask wystawia wyłącznie JSON API (`/api/...`) i serwuje zbudowaną aplikację.
-`docker compose up -d --build` buduje frontend w osobnym etapie Dockerfile, więc na serwerze nie jest potrzebny Node.
+`docker compose up -d --build` buduje frontend w osobnym etapie Dockerfile (`npm ci`), więc na serwerze nie jest potrzebny Node.
 
 Praca nad frontendem (hot reload, proxy do panelu na `127.0.0.1:8000`, backend z `COOKIE_SECURE=0`):
 
 ```
 cd frontend && npm install && npm run dev      # http://localhost:5173
+npm run dev:mock                               # bez backendu, na mockach (VITE_USE_MOCKS=1)
+npm test                                       # testy komponentów
 npm run build                                  # -> frontend/dist (do app/static/spa, jeśli uruchamiasz Flask bez Dockera)
 ```
 
-Struktura: `src/pages/` (Serwery, Docker, Stosy, Kamera, Powiadomienia, Logowanie), `src/components/` (karty, wykresy Chart.js, baner instalacji),
-`src/api.js` (klient z tokenem CSRF i obsługą wygasłej sesji), `src/pwa.js` (service worker, push). CSP bez zmian: brak inline JS, wszystko z własnego origin.
+**Tryb mock:** logowanie `demo` / hasło `test` / kod `123456`, hasło do wyłączania serwera: `test`. Mocki obejmują sesję, logowanie
+i wylogowanie, status, `servers/<key>`, akcje wake i shutdown oraz `docker/timeline`. Pozostałe endpointy (ping, metryki, kontenery, zdarzenia,
+logi, stosy, powiadomienia, kamera) wymagają prawdziwego backendu.
+
+Struktura: `src/pages/` (Dashboard, Docker, Stacks, Camera, Notifications, Login), `src/components/` (karty, wykresy Chart.js, baner instalacji),
+`src/api.js` (klient z tokenem CSRF i obsługą wygasłej sesji), `src/mocks/`, `src/pwa.js` (service worker, push). CSP bez zmian: brak inline JS, wszystko z własnego origin.
