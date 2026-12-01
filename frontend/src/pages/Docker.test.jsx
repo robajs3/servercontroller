@@ -90,3 +90,20 @@ describe('Docker: potwierdzenie restartu i stopu', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
+
+describe('Docker: znacznik aktualizacji', () => {
+  it('kontenery i zdarzenia mają znacznik „Zaktualizowano”', async () => {
+    await open();
+    await waitFor(() => expect(screen.getAllByText(/Zaktualizowano/)).toHaveLength(2));
+  });
+
+  it('gdy odświeżenie się nie uda, oba znaczniki ostrzegają, a stare dane zostają na ekranie', async () => {
+    await open();
+    await waitFor(() => expect(screen.getAllByText(/Zaktualizowano/)).toHaveLength(2));
+    get.mockRejectedValue(new Error('sieć'));
+    await userEvent.click(row('backup').getByRole('button', { name: 'Start' }));
+    await waitFor(() => expect(screen.getAllByText(/Odświeżanie nie działa/)).toHaveLength(2));
+    expect(screen.queryByText(/Zaktualizowano/)).toBeNull();
+    expect(screen.getByText('nginx')).toBeVisible();
+  });
+});
