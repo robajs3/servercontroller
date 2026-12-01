@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { action, get, qs } from '../api.js';
 import { useMsg, usePoll } from '../hooks.js';
 import { AgentTabs, Msg, Pill, useAgentKey } from '../components/ui.jsx';
+import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { useSession } from '../session.jsx';
 
 const NEW_TEMPLATE = `services:
@@ -11,6 +12,8 @@ const NEW_TEMPLATE = `services:
     ports:
       - "8081:80"
 `;
+
+const CONFIRM_LABEL = { up: 'Uruchom', restart: 'Restartuj', down: 'Wykonaj down' };
 
 export default function Stacks() {
   const { agents } = useSession();
@@ -23,11 +26,20 @@ function StacksServer({ srv }) {
   const list = usePoll(() => get(`/api/stacks/${srv}`), [srv], 0);   // odświeżane po utworzeniu stosu
   const [job, setJob] = useState(null);        // {id, stack, action, status, output, rc} albo {error}
   const [edit, setEdit] = useState(null);      // {name, kind}
+  const [ask, setAsk] = useState(null);        // null | {s, act, title, note}: operacja czekająca na potwierdzenie
+  const [busy, setBusy] = useState(false);
 
-  const run = async (s, act, confirmText) => {
-    if (confirmText && !window.confirm(confirmText)) return;
+  const exec = async (s, act) => {
     const r = await action(`/api/stacks/${srv}/${s.name}/run/${act}`);
     setJob(r.ok ? r.job : { error: r.message });
+  };
+  // Bez tytułu (Pull) wykonujemy od razu, z tytułem pytamy w ConfirmDialog
+  const run = (s, act, title, note) => (title ? setAsk({ s, act, title, note }) : exec(s, act));
+  const confirm = async () => {
+    setBusy(true);
+    await exec(ask.s, ask.act);
+    setBusy(false);
+    setAsk(null);
   };
 
   const d = list.data;
@@ -48,7 +60,7 @@ function StacksServer({ srv }) {
                       <button className="sm" onClick={() => run(s, 'up', `Wykonać „up -d” dla ${s.name}?`)}>Up</button>
                       <button className="ghost sm" onClick={() => run(s, 'pull')}>Pull</button>
                       <button className="ghost sm" onClick={() => run(s, 'restart', `Zrestartować cały stos ${s.name}?`)}>Restart</button>
-                      <button className="danger sm" onClick={() => run(s, 'down', `Wykonać „down” (usuwa kontenery stosu ${s.name}, wolumeny zostają)?`)}>Down</button>
+                      <button className="danger sm" onClick={() => run(s, 'down', `Wykonać „down” dla ${s.name}?`, 'Usuwa kontenery stosu, wolumeny zostają.')}>Down</button>
                     </div>
                   </div>
                 ))}
@@ -64,6 +76,11 @@ function StacksServer({ srv }) {
           : <p className="muted">Wybierz „Edytuj” przy stosie. Zapis wymaga hasła i przechodzi walidację <code>docker compose config</code>; poprzednia wersja trafia do kopii <code>.bak</code>.</p>}
       </section>
       <NewStack srv={srv} onCreated={list.reload} />
+
+      <ConfirmDialog open={!!ask} title={ask ? ask.title : ''} confirmLabel={ask ? CONFIRM_LABEL[ask.act] : 'Potwierdź'}
+                     danger={!!ask && ask.act === 'down'} busy={busy} onConfirm={confirm} onCancel={() => setAsk(null)}>
+        {ask && ask.note && <p>{ask.note}</p>}
+      </ConfirmDialog>
     </>
   );
 }
