@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { action, get, qs } from '../api.js';
 import { useMsg, usePoll } from '../hooks.js';
 import { AgentTabs, Msg, Pill, useAgentKey } from '../components/ui.jsx';
@@ -132,8 +132,8 @@ function Editor({ srv, name, kind, setKind }) {
   return (
     <>
       <div className="row"><b>{name}</b>
-        <button className="ghost sm" onClick={() => setKind('compose')}>{kind === 'compose' ? '● docker-compose' : 'docker-compose'}</button>
-        <button className="ghost sm" onClick={() => setKind('env')}>{kind === 'env' ? '● .env' : '.env'}</button></div>
+        <button className="ghost sm" aria-pressed={kind === 'compose'} onClick={() => setKind('compose')}>docker-compose</button>
+        <button className="ghost sm" aria-pressed={kind === 'env'} onClick={() => setKind('env')}>.env</button></div>
       {!file ? <p className="muted">…</p> : file.error ? <p className="err">{file.error}</p> : (
         <>
           {!file.exists && <p className="muted">Plik {file.file} jeszcze nie istnieje, zapis go utworzy.</p>}
