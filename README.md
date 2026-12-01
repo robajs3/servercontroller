@@ -55,17 +55,17 @@ Kolumna „Dane”: **JSON** to prawdziwy endpoint backendu, **mock** to odpowie
 | `pages/Login` | login, hasło, kod 2FA; odliczanie po przekroczeniu limitu żądań (429) | JSON + mock |
 | `Dashboard` | układ strony głównej, składa poniższe karty | n/d |
 | `StatusCard` | status ONLINE/OFFLINE/BOOTING/SHUTTING_DOWN, opóźnienie; przyciski „Włącz (WoL)” i „Wyłącz” zależne od stanu | JSON + mock |
-| `ConfirmDialog` | potwierdzenie z nazwą serwera i hasłem (natywny `<dialog>`) | n/d |
+| `ConfirmDialog` | okno potwierdzenia na natywnym `<dialog>`: WoL i wyłączenie serwera (z hasłem) w `StatusCard`, operacje na kontenerach, stosach i urządzeniach push | n/d |
 | `ServerCard` | CPU, RAM, dyski, temperatury serwera | JSON + mock |
-| `PingChart` | wykres pingu | JSON (bez mocka) |
-| `ResourcesChart` | wykres CPU, RAM i temperatury w czasie | JSON (bez mocka) |
+| `PingChart` | wykres pingu | JSON + mock |
+| `ResourcesChart` | wykres CPU, RAM i temperatury w czasie | JSON + mock |
 | `RangeButtons` | wybór zakresu wykresów (`aria-pressed`) | n/d |
 | `ChartCanvas` | wspólny wrapper na Chart.js, z opisem tekstowym wykresu | n/d |
 | `ContainerTimeline` | oś czasu awarii (dotyk, mysz, strzałki; podsumowanie na wąskich ekranach) | JSON + mock |
-| `pages/Docker` | tabela kontenerów, akcje, logi, zdarzenia | JSON (bez mocka) |
-| `pages/Stacks` | lista stosów, edytor compose i `.env`, wynik operacji | JSON (bez mocka) |
+| `pages/Docker` | tabela kontenerów, akcje, logi, zdarzenia | JSON + mock |
+| `pages/Stacks` | lista stosów, edytor compose i `.env`, wynik operacji | JSON + mock |
 | `pages/Camera` + `CameraSnap` | zdjęcie i podgląd na żywo | obrazy `/camera/*` (bez mocka) |
-| `pages/Notifications` + `InstallBanner` | zgoda na push, progi alertów, baner instalacji | JSON (bez mocka) |
+| `pages/Notifications` + `InstallBanner` | zgoda na push, progi alertów, urządzenia, historia, baner instalacji | JSON + mock (bez włączania push) |
 | `Layout`, `ui` (`Msg`, `Updated`), `useMsg` | szkielet, komunikaty z ✕ i znacznik „Zaktualizowano X s temu” | n/d |
 
 ### Etapy
@@ -73,7 +73,7 @@ Kolumna „Dane”: **JSON** to prawdziwy endpoint backendu, **mock** to odpowie
 - **F1 ✅** JSON API `/api/*` dla wszystkich widoków (bez wersjonowania `/v1`).
 - **F2 ✅** Vite + React, logowanie, routing, wspólny klient API (`api.js`: CSRF, 401, `Retry-After`).
 - **F3 ✅** Dashboard: status, sterowanie, wykresy, zasoby.
-- **F4 w toku:** strony Docker, Stosy, Kamera i Powiadomienia działają na JSON API; do zrobienia: potwierdzenia na `ConfirmDialog` zamiast `window.confirm`, mocki pozostałych endpointów, motyw jasny/ciemny, PWA z ostatnim statusem w cache, edytor stosów z podświetlaniem YAML i podglądem różnic, stan błędu w kamerze.
+- **F4 w toku:** strony Docker, Stosy, Kamera i Powiadomienia działają na JSON API, potwierdzenia operacji są w `ConfirmDialog`, a tryb mock obsługuje wszystkie strony poza kamerą (obrazy `/camera/*`). Do zrobienia: motyw jasny/ciemny, PWA z ostatnim statusem w cache, edytor stosów z podświetlaniem YAML i podglądem różnic, stan błędu w kamerze.
 
 ### Odstępstwa od pierwotnego planu
 
@@ -286,8 +286,8 @@ Panel potrafi wyłączyć serwer i sterować kontenerami (co daje uprawnienia zb
 
 - **Konto:** hasło (argon2) + kod TOTP, który działa tylko raz, blokada konta po 5 błędach (`LOGIN_MAX_FAILED`, `LOGIN_LOCK_MINUTES`),
   limit prób per IP, ciasteczko sesji `Secure`, `HttpOnly`, `SameSite=Lax`.
-- **Przeglądarka:** ochrona CSRF, `Content-Security-Policy` ze skryptami tylko z własnego origin i z nonce (bez `unsafe-inline` i `unsafe-eval`),
-  HSTS, brak zasobów z CDN (Chart.js jest w bundlu Vite, `package-lock.json` przypina wersje). Gdyby CSP coś blokowało,
+- **Przeglądarka:** ochrona CSRF, `Content-Security-Policy` ze skryptami tylko z własnego origin (`script-src 'self'`, bez `unsafe-inline` i `unsafe-eval`; style inline są dozwolone).
+  Nagłówek zawiera też nonce generowany dla każdej odpowiedzi, ale frontend React go nie używa: `index.html` ładuje jeden skrypt z własnego origin. HSTS, brak zasobów z CDN (Chart.js jest w bundlu Vite, `package-lock.json` przypina wersje). Gdyby CSP coś blokowało,
   ustaw `CSP_REPORT_ONLY=1` w `.env`: przeglądarka tylko zgłosi naruszenia w konsoli.
 - **Akcje sterujące:** wyłączanie to stałe polecenie bez parametrów z żądania, klucz SSH ograniczony przez `command=`, weryfikacja klucza hosta,
   ponowne podanie hasła i potwierdzenie w UI. WoL idzie wyłącznie na MAC z konfiguracji. Kontenery i stosy wskazuje się identyfikatorami z listy
@@ -310,8 +310,14 @@ python -m unittest discover tests
 Testy z bazą wymagają osobnej, pustej bazy PostgreSQL o nazwie kończącej się na `test` (czyszczą tabele):
 `TEST_DATABASE_URL=postgresql+psycopg://panel:HASLO@localhost/paneltest python -m unittest discover tests`.
 
-**Frontend:** Vitest + Testing Library, 46 testów: `ConfirmDialog`, `StatusCard`, `Login`, `ContainerTimeline`,
-`timeline.js`, `useMsg`, `Msg`.
+**Frontend:** Vitest + Testing Library, 99 testów w 14 plikach:
+
+- komponenty i logika: `ConfirmDialog`, `StatusCard`, `ContainerTimeline`, `timeline.js`, `useMsg`, `Msg`,
+- strony: `Login` (w tym odliczanie po 429), `Docker`, `Stacks` i `Notifications` (okna potwierdzenia i to, co po nich trafia do API),
+- mocki: ping i metryki, Docker, stosy i powiadomienia (kształt odpowiedzi, walidacja, błędy).
+
+Testy stron podmieniają `api.js`, więc nie sprawdzają backendu, a testy mocków sprawdzają same mocki, nie ich zgodność z backendem.
+Bez testów są m.in. `PingChart`, `ResourcesChart`, `ChartCanvas`, `ServerCard`, `Dashboard`, `Camera` i `pwa.js`.
 
 ```
 cd frontend
@@ -339,9 +345,17 @@ npm test                                       # testy komponentów
 npm run build                                  # -> frontend/dist (do app/static/spa, jeśli uruchamiasz Flask bez Dockera)
 ```
 
-**Tryb mock:** logowanie `demo` / hasło `test` / kod `123456`, hasło do wyłączania serwera: `test`. Mocki obejmują sesję, logowanie
-i wylogowanie, status, `servers/<key>`, akcje wake i shutdown oraz `docker/timeline`. Pozostałe endpointy (ping, metryki, kontenery, zdarzenia,
-logi, stosy, powiadomienia, kamera) wymagają prawdziwego backendu.
+**Tryb mock:** logowanie `demo` / hasło `test` / kod `123456` (po 5 próbach w 20 s mock odpowiada 429, więc widać odliczanie).
+Hasło do wyłączania serwera, zapisu plików stosu i tworzenia stosu: `test`.
+
+Mocki obejmują: sesję, logowanie i wylogowanie, status, `servers/<key>`, akcje wake i shutdown, `ping`, `metrics`, Docker (oś czasu,
+kontenery, zdarzenia, start/stop/restart, logi), stosy (lista, pliki, zapis, nowy stos, Up/Pull/Restart/Down z zadaniem, którego wynik
+pojawia się po kilku sekundach) oraz powiadomienia (ustawienia, urządzenia, usuwanie urządzenia). Stan mocków jest w pamięci
+przeglądarki, więc odświeżenie strony przywraca dane początkowe.
+
+Bez mocka zostaje kamera (obrazy `/camera/*`, nie JSON) i włączanie push: mock zgłasza brak kluczy VAPID, więc przycisk „Włącz powiadomienia” kończy się błędem.
+W konsoli przeglądarki: `__mock.fail = true` (błąd sieci), `__mock.stale = true` (brak świeżych pomiarów), `__mock.dockerDown = true`
+(agent Dockera niedostępny). Mocki są pisane ręcznie na podstawie `app/*.py` i nie są automatycznie porównywane z backendem, więc po zmianie API trzeba je poprawić.
 
 Struktura: `src/pages/` (Dashboard, Docker, Stacks, Camera, Notifications, Login), `src/components/` (karty, wykresy Chart.js, baner instalacji),
 `src/api.js` (klient z tokenem CSRF i obsługą wygasłej sesji), `src/mocks/`, `src/pwa.js` (service worker, push). CSP bez zmian: brak inline JS, wszystko z własnego origin.
