@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { action, get } from '../api.js';
 import { useMsg, usePoll } from '../hooks.js';
 import { uptime, mb } from '../format.js';
-import { AgentTabs, Loading, Msg, Pill, Time, useAgentKey } from '../components/ui.jsx';
+import { AgentTabs, Loading, Msg, Pill, Time, Updated, useAgentKey } from '../components/ui.jsx';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import ContainerTimeline from '../components/ContainerTimeline.jsx';
 import { useSession } from '../session.jsx';
@@ -50,6 +50,7 @@ function DockerServer({ srv }) {
     <>
       <section className="card">
         <h3>Kontenery</h3>
+        <Updated at={cs.updatedAt} error={cs.error} />
         <Msg msg={msg} onClose={() => setMsg(null)} />
         <div className="scroll"><ContainerTable res={cs} onStart={c => act(c, 'start')} onConfirm={(c, a) => setAsk({ c, a })} onLogs={showLogs} /></div>
         {logs !== null && (
@@ -61,6 +62,7 @@ function DockerServer({ srv }) {
       </section>
       <ContainerTimeline srv={srv} />
       <section className="card"><h3>Zdarzenia</h3>
+        <Updated at={evs.updatedAt} error={evs.error} />
         {!evs.data ? <Loading error={evs.error} /> : !evs.data.length ? <p className="muted">Brak zdarzeń.</p> : (
           <div className="scroll"><table className="rtable flow"><tbody>
             {evs.data.map((e, i) => (
