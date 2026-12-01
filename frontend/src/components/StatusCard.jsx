@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { action, get } from '../api.js';
-import { usePoll } from '../hooks.js';
+import { useMsg, usePoll } from '../hooks.js';
 import { Msg, Pill, Time, Tile, Updated } from './ui.jsx';
 import ConfirmDialog from './ConfirmDialog.jsx';
 
@@ -10,7 +10,7 @@ const CLS = { ONLINE: 'ok', OFFLINE: 'bad' };
 export default function StatusCard({ name }) {
   const { data: s, error, updatedAt, reload } = usePoll(() => get('/api/status'), [], 5000);
   const [pw, setPw] = useState('');
-  const [msg, setMsg] = useState(null);
+  const [msg, setMsg] = useMsg();
   const [busy, setBusy] = useState(false);
   const [dlg, setDlg] = useState(null);   // null | 'wake' | 'shutdown'
 
@@ -49,7 +49,7 @@ export default function StatusCard({ name }) {
         <button onClick={() => setDlg('wake')} disabled={!canWake}>Włącz (WoL)</button>
         <button className="danger" onClick={() => setDlg('shutdown')} disabled={!canShutdown}>Wyłącz</button>
       </div>
-      <Msg msg={msg} />
+      <Msg msg={msg} onClose={() => setMsg(null)} />
 
       <ConfirmDialog open={dlg === 'wake'} title={`Włączyć ${name}?`} confirmLabel="Wyślij WoL"
                      busy={busy} onConfirm={() => run('/api/actions/wake')} onCancel={close}>
