@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../api.js', () => ({ get: vi.fn(), action: vi.fn() }));
+vi.mock('../api.js', () => ({ get: vi.fn(), action: vi.fn(), qs: o => new URLSearchParams(o).toString() }));
 vi.mock('../session.jsx', () => ({ useSession: () => ({ agents: [{ key: 'nas', name: 'NAS' }] }) }));
 import { action, get } from '../api.js';
 import Stacks from './Stacks.jsx';
@@ -93,5 +93,25 @@ describe('Stacks: Pull i błędy', () => {
     get.mockResolvedValue({ code: null, error: 'ConnectError', stacks: [] });
     render(<MemoryRouter><Stacks /></MemoryRouter>);
     expect(await screen.findByText('Agent: ConnectError')).toBeVisible();
+  });
+});
+
+
+describe('Stacks: przełącznik pliku w edytorze', () => {
+  const editorGet = url => (url.includes('/file?')
+    ? Promise.resolve({ ok: true, kind: url.includes('kind=env') ? 'env' : 'compose', content: 'A=1', exists: true, file: 'x' })
+    : Promise.resolve({ code: 200, error: null, stacks: STACKS }));
+
+  it('docker-compose i .env mają aria-pressed zgodne z wybranym plikiem', async () => {
+    get.mockImplementation(editorGet);
+    await open();
+    await userEvent.click(card('proxy').getByRole('button', { name: 'Edytuj' }));
+    expect(await screen.findByRole('button', { name: 'docker-compose', pressed: true })).toBeVisible();
+    expect(screen.getByRole('button', { name: '.env', pressed: false })).toBeVisible();
+
+    await userEvent.click(screen.getByRole('button', { name: '.env' }));
+    expect(await screen.findByRole('button', { name: '.env', pressed: true })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'docker-compose', pressed: false })).toBeVisible();
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/stacks/nas/proxy/file?kind=env'));
   });
 });
