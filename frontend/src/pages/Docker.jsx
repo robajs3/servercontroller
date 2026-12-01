@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { action, get } from '../api.js';
-import { usePoll } from '../hooks.js';
+import { useMsg, usePoll } from '../hooks.js';
 import { uptime, mb } from '../format.js';
 import { AgentTabs, Loading, Msg, Pill, Time, useAgentKey } from '../components/ui.jsx';
 import ContainerTimeline from '../components/ContainerTimeline.jsx';
@@ -19,7 +19,7 @@ export default function Docker() {
 function DockerServer({ srv }) {
   const [rev, setRev] = useState(0);                 // „refresh-docker”: po akcji odświeża kontenery i zdarzenia
   const bump = () => setRev(r => r + 1);
-  const [msg, setMsg] = useState(null);
+  const [msg, setMsg] = useMsg();
   const [logs, setLogs] = useState(null);
 
   const cs = usePoll(() => get(`/api/docker/${srv}/containers`), [srv, rev], 10000);
@@ -43,7 +43,7 @@ function DockerServer({ srv }) {
     <>
       <section className="card">
         <h3>Kontenery</h3>
-        <Msg msg={msg} />
+        <Msg msg={msg} onClose={() => setMsg(null)} />
         <div className="scroll"><ContainerTable res={cs} onStart={c => act(c, 'start')} onConfirm={confirmAct} onLogs={showLogs} /></div>
         {logs !== null && (
           <div>
