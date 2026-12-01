@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { action, get, qs } from '../api.js';
-import { usePoll } from '../hooks.js';
+import { useMsg, usePoll } from '../hooks.js';
 import { AgentTabs, Msg, Pill, useAgentKey } from '../components/ui.jsx';
 import { useSession } from '../session.jsx';
 
@@ -95,7 +95,7 @@ function Editor({ srv, name, kind, setKind }) {
   const [file, setFile] = useState(null);       // {content, exists, file} | {error}
   const [content, setContent] = useState('');
   const [pw, setPw] = useState('');
-  const [msg, setMsg] = useState(null);
+  const [msg, setMsg] = useMsg();
 
   useEffect(() => {
     let live = true;
@@ -130,7 +130,7 @@ function Editor({ srv, name, kind, setKind }) {
               <button>Zapisz</button>
             </div>
           </form>
-          <Msg msg={msg} />
+          <Msg msg={msg} onClose={() => setMsg(null)} />
         </>
       )}
     </>
@@ -141,7 +141,7 @@ function NewStack({ srv, onCreated }) {
   const [name, setName] = useState('');
   const [content, setContent] = useState(NEW_TEMPLATE);
   const [pw, setPw] = useState('');
-  const [msg, setMsg] = useState(null);
+  const [msg, setMsg] = useMsg();
   const submit = async e => {
     e.preventDefault();
     const r = await action(`/api/stacks/${srv}/new`, { name, content, password: pw });
@@ -160,7 +160,7 @@ function NewStack({ srv, onCreated }) {
           <input id="stack-new-pw" type="password" placeholder="Hasło" autoComplete="current-password" required value={pw} onChange={e => setPw(e.target.value)} />
           <button>Utwórz</button>
         </form>
-        <Msg msg={msg} />
+        <Msg msg={msg} onClose={() => setMsg(null)} />
       </details>
     </section>
   );
