@@ -89,14 +89,14 @@ Właścicielem wszystkich funkcji jest **@robajs3** (projekt indywidualny). Stat
 | [Logowanie, 2FA i dziennik zdarzeń](#logowanie-2fa-i-dziennik-zdarzeń) | ✅ działa | @robajs3 |
 | [Status serwera głównego](#status-serwera-głównego) | ✅ działa | @robajs3 |
 | [Wykres pingów](#wykres-pingów) | ✅ działa | @robajs3 |
-| [Włączanie serwera (Wake-on-LAN)](#włączanie-serwera-wake-on-lan) | 🧪 zaimplementowane, do potwierdzenia na sprzęcie | @robajs3 |
-| [Wyłączanie serwera](#wyłączanie-serwera) | 🧪 zaimplementowane, do potwierdzenia na sprzęcie | @robajs3 |
+| [Włączanie serwera (Wake-on-LAN)](#włączanie-serwera-wake-on-lan) | ✅ działa | @robajs3 |
+| [Wyłączanie serwera](#wyłączanie-serwera) | ✅ działa | @robajs3 |
 | [Zasoby serwerów](#zasoby-serwerów) | ✅ działa | @robajs3 |
 | [Wykresy zasobów](#wykresy-zasobów) | ✅ działa | @robajs3 |
-| [Kontenery Docker](#kontenery-docker) | ✅ działa, do potwierdzenia na sprzęcie | @robajs3 |
+| [Kontenery Docker](#kontenery-docker) | ✅ działa | @robajs3 |
 | [Oś czasu awarii kontenerów](#oś-czasu-awarii-kontenerów) | ✅ działa | @robajs3 |
 | [Stosy docker compose](#stosy-docker-compose) | ✅ działa | @robajs3 |
-| [Podgląd z kamery](#podgląd-z-kamery) | 🧪 zaimplementowane, do potwierdzenia na sprzęcie | @robajs3 |
+| [Podgląd z kamery](#podgląd-z-kamery) | ✅ działa | @robajs3 |
 | [Powiadomienia push i alerty (PWA)](#powiadomienia-push-i-alerty-pwa) | ✅ działa | @robajs3 |
 
 ### Logowanie, 2FA i dziennik zdarzeń
