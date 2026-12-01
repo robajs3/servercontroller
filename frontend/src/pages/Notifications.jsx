@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ApiError, get, post } from '../api.js';
 import { useMsg, usePoll } from '../hooks.js';
 import { Loading, Msg, Pill, Time } from '../components/ui.jsx';
+import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { disablePush, enablePush, getSub, hasPush, isIOS, standalone, testPush } from '../pwa.js';
 
 export default function Notifications() {
@@ -114,9 +115,14 @@ function SettingsForm({ settings, limits }) {
 
 function Devices({ subs, onChanged }) {
   const [err, setErr] = useState(null);
-  const del = async s => {
-    if (!window.confirm('Usunąć to urządzenie z powiadomień?')) return;
-    try { await post('/api/push/delete', { id: s.id }); onChanged(); } catch (e) { setErr(e.message); }
+  const [target, setTarget] = useState(null);   // null | subskrypcja czekająca na potwierdzenie usunięcia
+  const [busy, setBusy] = useState(false);
+
+  const del = async () => {
+    setBusy(true);
+    try { await post('/api/push/delete', { id: target.id }); onChanged(); } catch (e) { setErr(e.message); }
+    setBusy(false);
+    setTarget(null);
   };
   return (
     <section className="card">
@@ -126,10 +132,15 @@ function Devices({ subs, onChanged }) {
         <table className="rtable"><thead><tr><th>Urządzenie</th><th>Dodano</th><th>Ostatnia dostawa</th><th></th></tr></thead><tbody>
           {subs.map(s => (
             <tr key={s.id}><td data-label="Urządzenie">{s.device}</td><td data-label="Dodano"><Time iso={s.created} /></td><td data-label="Ostatnia dostawa"><Time iso={s.last_ok} /></td>
-              <td className="acts"><button className="ghost sm" onClick={() => del(s)}>Usuń</button></td></tr>
+              <td className="acts"><button className="ghost sm" onClick={() => setTarget(s)}>Usuń</button></td></tr>
           ))}
         </tbody></table>
       ) : <p className="muted">Żadne urządzenie nie ma jeszcze włączonych powiadomień.</p>}
+
+      <ConfirmDialog open={!!target} title="Usunąć urządzenie?" confirmLabel="Usuń" danger
+                     busy={busy} onConfirm={del} onCancel={() => setTarget(null)}>
+        <p>{target ? target.device : ''} przestanie dostawać powiadomienia.</p>
+      </ConfirmDialog>
     </section>
   );
 }
