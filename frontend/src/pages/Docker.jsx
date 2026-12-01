@@ -3,6 +3,7 @@ import { action, get } from '../api.js';
 import { useMsg, usePoll } from '../hooks.js';
 import { uptime, mb } from '../format.js';
 import { AgentTabs, Loading, Msg, Pill, Time, useAgentKey } from '../components/ui.jsx';
+import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import ContainerTimeline from '../components/ContainerTimeline.jsx';
 import { useSession } from '../session.jsx';
 
@@ -21,6 +22,8 @@ function DockerServer({ srv }) {
   const bump = () => setRev(r => r + 1);
   const [msg, setMsg] = useMsg();
   const [logs, setLogs] = useState(null);
+  const [ask, setAsk] = useState(null);              // null | {c, a}: akcja czekająca na potwierdzenie
+  const [busy, setBusy] = useState(false);
 
   const cs = usePoll(() => get(`/api/docker/${srv}/containers`), [srv, rev], 10000);
   const evs = usePoll(() => get(`/api/docker/${srv}/events`), [srv, rev], 30000);
@@ -29,22 +32,26 @@ function DockerServer({ srv }) {
     setMsg(await action(`/api/docker/${srv}/c/${c.id}/${a}`));
     bump();
   };
-  const confirmAct = (c, a) => {
-    const q = a === 'restart' ? `Zrestartować ${c.name}?`
-      : `Zatrzymać ${c.name}?${c.state === 'restarting' ? ' Kontener jest w pętli restartów, Stop przerwie ją i wyłączy go na stałe (do ręcznego Startu).' : ''}`;
-    if (window.confirm(q)) act(c, a);
+  const confirm = async () => {
+    setBusy(true);
+    await act(ask.c, ask.a);
+    setBusy(false);
+    setAsk(null);
   };
   const showLogs = async c => {
     try { setLogs((await get(`/api/docker/${srv}/c/${c.id}/logs`)).text); }
     catch (e) { setLogs('Błąd: ' + e.message); }
   };
 
+  const restart = ask && ask.a === 'restart';
+  const loop = ask && ask.a === 'stop' && ask.c.state === 'restarting';
+
   return (
     <>
       <section className="card">
         <h3>Kontenery</h3>
         <Msg msg={msg} onClose={() => setMsg(null)} />
-        <div className="scroll"><ContainerTable res={cs} onStart={c => act(c, 'start')} onConfirm={confirmAct} onLogs={showLogs} /></div>
+        <div className="scroll"><ContainerTable res={cs} onStart={c => act(c, 'start')} onConfirm={(c, a) => setAsk({ c, a })} onLogs={showLogs} /></div>
         {logs !== null && (
           <div>
             <p className="muted">Logi (ostatnie linie) <button className="ghost sm" onClick={() => setLogs(null)}>zamknij</button></p>
@@ -64,6 +71,12 @@ function DockerServer({ srv }) {
           </tbody></table></div>
         )}
       </section>
+
+      <ConfirmDialog open={!!ask} title={ask ? `${restart ? 'Zrestartować' : 'Zatrzymać'} ${ask.c.name}?` : ''}
+                     confirmLabel={restart ? 'Restartuj' : 'Zatrzymaj'} danger={!restart}
+                     busy={busy} onConfirm={confirm} onCancel={() => setAsk(null)}>
+        {loop && <p>Kontener jest w pętli restartów. Stop przerwie ją i wyłączy go na stałe (do ręcznego Startu).</p>}
+      </ConfirmDialog>
     </>
   );
 }
