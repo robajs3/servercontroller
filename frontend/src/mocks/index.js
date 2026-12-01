@@ -1,8 +1,9 @@
 // Mocki API: praca nad frontem bez backendu. Włączane przez VITE_USE_MOCKS=1 (npm run dev:mock).
 // W konsoli przeglądarki: __mock.fail = true (błąd sieci), __mock.stale = true (brak pomiarów),
-// __mock.dockerDown = true (agent Dockera niedostępny, lista kontenerów z ostatnich znanych danych).
+// __mock.dockerDown = true (agent Dockera niedostępny: kontenery z ostatnich znanych danych, lista stosów pusta z błędem).
 // Mockowane endpointy: session, login, logout, status, servers/<key>, actions/wake|shutdown, docker/timeline, ping, metrics,
-// docker/<key>/containers|events, akcje kontenerów (start/stop/restart) i logi.
+// docker/<key>/containers|events, akcje kontenerów (start/stop/restart) i logi,
+// stacks/<key> (lista, file, save, new, run, job; hasło do zapisu i nowego stosu: test).
 import { ApiError } from '../api.js';
 
 const ctl = (globalThis.__mock = { fail: false, stale: false, dockerDown: false });
@@ -228,6 +229,104 @@ function dockerLogs(key, id) {
   return { text };
 }
 
+// ---- Stosy docker compose: lista, pliki, zapis, nowy stos, zadania ----
+// Stan w pamięci: zapis pliku i nowy stos widać od razu na liście. Zadanie (up/down/pull/restart) kończy się po 2 odpytaniach.
+const seedStacks = () => ({
+  nas: [
+    { name: 'proxy', path: '/srv/stacks/proxy', file: 'docker-compose.yml', files: {
+      compose: 'services:\n  nginx:\n    image: nginx:alpine\n    restart: unless-stopped\n    ports:\n      - "80:80"\n      - "443:443"\n',
+      env: 'TZ=Europe/Warsaw\n' } },
+    { name: 'monitoring', path: '/srv/stacks/monitoring', file: 'docker-compose.yml', files: {
+      compose: 'services:\n  grafana:\n    image: grafana/grafana\n    ports:\n      - "3000:3000"\n', env: null } },
+    // pull tego stosu kończy się błędem, żeby było widać czerwony wynik zadania
+    { name: 'jobs', path: '/srv/stacks/jobs', file: 'docker-compose.yml', files: {
+      compose: 'services:\n  worker:\n    image: jobs-worker\n  redis:\n    image: redis:7\n', env: null } },
+  ],
+  gpu: [
+    { name: 'ai', path: '/srv/stacks/ai', file: 'docker-compose.yml', files: {
+      compose: 'services:\n  ollama:\n    image: ollama/ollama\n    ports:\n      - "11434:11434"\n', env: null } },
+  ],
+});
+let stacks = seedStacks();
+const stackJobs = {};
+let jobSeq = 0;
+
+const stackFail = (message, status = 400) => { throw new ApiError(message, status, { ok: false, message }); };
+const stackPwOk = body => !!body && body.password === 'test';
+const stackFile = kind => (kind === 'env' ? '.env' : 'docker-compose.yml');
+
+function stackAgent(key) {
+  if (!stacks[key]) throw new ApiError('nieznany serwer', 404);
+  return stacks[key];
+}
+function findStack(key, name, prefix) {
+  const s = stackAgent(key).find(x => x.name === name);
+  if (!s) stackFail(`${prefix}: 404`);
+  return s;
+}
+// Backend odpowiada 422 z {ok:false, validation:true, output}, gdy `docker compose config` odrzuci plik
+function stackValidate(kind, content) {
+  if (kind === 'compose' && !/^services:/m.test(String(content))) {
+    throw new ApiError('Plik odrzucony', 422, { ok: false, validation: true, output: 'docker compose config: brak sekcji „services”' });
+  }
+}
+
+function stacksList(key) {
+  if (ctl.dockerDown) return { code: null, error: 'ConnectError', stacks: [] };
+  return { code: 200, error: null, stacks: stackAgent(key).map(({ name, path, file }) => ({ name, path, file })) };
+}
+
+function stackRead(key, name, kind) {
+  const k = kind === 'env' ? 'env' : 'compose';
+  const s = findStack(key, name, 'Nie udało się wczytać pliku');
+  return { ok: true, kind: k, content: s.files[k] ?? '', exists: s.files[k] != null, file: stackFile(k) };
+}
+
+function stackSave(key, name, body) {
+  const kind = body && body.kind === 'env' ? 'env' : 'compose';
+  const s = findStack(key, name, 'Błąd zapisu');
+  if (!stackPwOk(body)) stackFail('Nieprawidłowe hasło.');
+  stackValidate(kind, body.content);
+  const backup = s.files[kind] != null;
+  s.files[kind] = String(body.content ?? '').replace(/\r\n/g, '\n');
+  return { ok: true, message: 'Zapisano.' + (backup ? ' Kopia poprzedniej wersji zapisana (.bak).' : '') + ' Użyj „Up”, aby zastosować zmiany.' };
+}
+
+function stackNew(key, body) {
+  const list = stackAgent(key);
+  const name = String((body && body.name) || '').trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9_-]{0,40}$/.test(name)) stackFail('Nazwa: małe litery, cyfry, - i _ (max 41 znaków).');
+  if (!stackPwOk(body)) stackFail('Nieprawidłowe hasło.');
+  stackValidate('compose', body.content);
+  if (list.some(s => s.name === name)) stackFail('Błąd: stos o takiej nazwie już istnieje');
+  list.push({ name, path: `/srv/stacks/${name}`, file: 'docker-compose.yml', files: { compose: String(body.content).replace(/\r\n/g, '\n'), env: null } });
+  return { ok: true, message: `Utworzono stos „${name}”. Kliknij „Up”, aby go uruchomić.` };
+}
+
+const JOB_OUTPUT = {
+  up: s => [`[+] Running 2/2`, ` ✔ Container ${s}-app-1  Started`],
+  down: s => [`[+] Running 2/2`, ` ✔ Container ${s}-app-1  Removed`],
+  restart: s => [`[+] Running 2/2`, ` ✔ Container ${s}-app-1  Started`],
+  pull: s => [`[+] Pulling 1/1`, ` ✔ ${s}-app  Pulled`],
+};
+function stackRun(key, name, act) {
+  const s = findStack(key, name, 'Błąd');
+  const id = (++jobSeq).toString(16).padStart(12, '0');
+  stackJobs[id] = { id, stack: s.name, action: act, polls: 0 };
+  return { ok: true, job: { id, stack: s.name, action: act, status: 'running', output: '', rc: null } };
+}
+function stackJob(key, id) {
+  stackAgent(key);
+  const j = stackJobs[id];
+  if (!j) stackFail('Nie znaleziono zadania (404)', 404);
+  j.polls += 1;
+  const lines = JOB_OUTPUT[j.action](j.stack);
+  if (j.polls < 2) return { ok: true, job: { id, stack: j.stack, action: j.action, status: 'running', output: lines[0], rc: null } };
+  const failed = j.stack === 'jobs' && j.action === 'pull';
+  const output = failed ? `${lines[0]}\n ✘ ${j.stack}-app  pull access denied` : lines.join('\n');
+  return { ok: true, job: { id, stack: j.stack, action: j.action, status: 'done', output, rc: failed ? 1 : 0 } };
+}
+
 // [metoda, wzorzec ścieżki, handler(parametr, body, query, dopasowanie)]
 const routes = [
   ['GET', /^\/api\/docker\/timeline$/, (_, __, q) => timeline(q.get('range'))],
@@ -235,6 +334,12 @@ const routes = [
   ['GET', /^\/api\/docker\/([^/]+)\/events$/, key => dockerEvents(key)],
   ['POST', /^\/api\/docker\/([^/]+)\/c\/([0-9a-f]{12})\/(start|stop|restart)$/, (_, __, ___, m) => dockerAction(m[1], m[2], m[3])],
   ['GET', /^\/api\/docker\/([^/]+)\/c\/([0-9a-f]{12})\/logs$/, (_, __, ___, m) => dockerLogs(m[1], m[2])],
+  ['GET', /^\/api\/stacks\/([^/]+)$/, key => stacksList(key)],
+  ['GET', /^\/api\/stacks\/([^/]+)\/([^/]+)\/file$/, (_, __, q, m) => stackRead(m[1], m[2], q.get('kind'))],
+  ['POST', /^\/api\/stacks\/([^/]+)\/([^/]+)\/save$/, (_, body, __, m) => stackSave(m[1], m[2], body)],
+  ['POST', /^\/api\/stacks\/([^/]+)\/new$/, (key, body) => stackNew(key, body)],
+  ['POST', /^\/api\/stacks\/([^/]+)\/([^/]+)\/run\/(up|down|pull|restart)$/, (_, __, ___, m) => stackRun(m[1], m[2], m[3])],
+  ['GET', /^\/api\/stacks\/([^/]+)\/job\/([^/]+)$/, (_, __, ___, m) => stackJob(m[1], m[2])],
   ['GET', /^\/api\/ping$/, (_, __, q) => ping(q.get('range'))],
   ['GET', /^\/api\/metrics$/, (_, __, q) => metrics(q.get('server'), q.get('range'))],
   ['GET', /^\/api\/session$/, () => ({ ...SESSION, authenticated: loggedIn })],
