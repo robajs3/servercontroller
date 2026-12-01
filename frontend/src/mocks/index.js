@@ -1,9 +1,11 @@
 // Mocki API: praca nad frontem bez backendu. Włączane przez VITE_USE_MOCKS=1 (npm run dev:mock).
-// W konsoli przeglądarki: __mock.fail = true (błąd sieci), __mock.stale = true (brak pomiarów).
-// Mockowane endpointy: session, login, logout, status, servers/<key>, actions/wake|shutdown, docker/timeline, ping, metrics.
+// W konsoli przeglądarki: __mock.fail = true (błąd sieci), __mock.stale = true (brak pomiarów),
+// __mock.dockerDown = true (agent Dockera niedostępny, lista kontenerów z ostatnich znanych danych).
+// Mockowane endpointy: session, login, logout, status, servers/<key>, actions/wake|shutdown, docker/timeline, ping, metrics,
+// docker/<key>/containers|events, akcje kontenerów (start/stop/restart) i logi.
 import { ApiError } from '../api.js';
 
-const ctl = (globalThis.__mock = { fail: false, stale: false });
+const ctl = (globalThis.__mock = { fail: false, stale: false, dockerDown: false });
 const delay = ms => new Promise(r => setTimeout(r, ms));
 const rnd = (a, b) => a + Math.random() * (b - a);
 const GB = 1024 ** 3;
@@ -135,9 +137,104 @@ function metrics(key, range) {
   });
 }
 
-// [metoda, wzorzec ścieżki, handler(parametr, body, query)]
+// ---- Docker: kontenery, zdarzenia, akcje, logi ----
+// Stan żyje w pamięci, więc Start/Stop/Restart naprawdę zmieniają listę i dopisują zdarzenia.
+const MB = 1024 ** 2;
+const ago = min => new Date(Date.now() - min * 60e3).toISOString();
+
+function ctr(id, name, project, service, image, state, over = {}) {
+  const running = ['running', 'restarting', 'paused'].includes(state);
+  return {
+    id, name, project, service, image, ports: [], state, running, health: null,
+    started_at: ago(over.upMin ?? 60), finished_at: running ? null : ago(over.downMin ?? 30),
+    exit_code: 0, oom: false, restarts: 0,
+    ...(running ? { cpu: 1, mem: 100 * MB } : {}),
+    ...over,
+  };
+}
+
+const seedContainers = () => ({
+  nas: [
+    ctr('a1b2c3d4e5f6', 'servercontroller-web-1', 'servercontroller', 'web', 'servercontroller-web', 'running', { ports: ['8000:8000'], cpu: 1.4, mem: 182 * MB, upMin: 4320 }),
+    ctr('b2c3d4e5f6a1', 'servercontroller-db-1', 'servercontroller', 'db', 'postgres:16', 'running', { cpu: 0.6, mem: 96 * MB, upMin: 4320 }),
+    ctr('c3d4e5f6a1b2', 'nginx', 'proxy', 'nginx', 'nginx:alpine', 'running', { ports: ['80:80', '443:443'], cpu: 0.2, mem: 14 * MB, upMin: 1500 }),
+    ctr('f6a1b2c3d4e5', 'grafana', 'monitoring', 'grafana', 'grafana/grafana', 'running', { ports: ['3000:3000'], health: 'healthy', cpu: 2.1, mem: 240 * MB, upMin: 900 }),
+    ctr('d4e5f6a1b2c3', 'worker', 'jobs', 'worker', 'jobs-worker', 'restarting', { exit_code: 1, restarts: 14, upMin: 1 }),
+    ctr('e5f6a1b2c3d4', 'backup', 'jobs', 'backup', 'jobs-backup', 'exited', { downMin: 180 }),
+    ctr('0a1b2c3d4e5f', 'redis', 'jobs', 'redis', 'redis:7', 'exited', { exit_code: 137, oom: true, restarts: 3, downMin: 40 }),
+  ],
+  gpu: [
+    ctr('1a2b3c4d5e6f', 'ollama', 'ai', 'ollama', 'ollama/ollama', 'running', { ports: ['11434:11434'], cpu: 8.5, mem: 4200 * MB, upMin: 600 }),
+    ctr('2b3c4d5e6f1a', 'comfyui', 'ai', 'comfyui', 'comfyui', 'exited', { downMin: 300 }),
+  ],
+});
+const seedEvents = () => ({
+  nas: [
+    { ts: ago(5), name: 'worker', kind: 'restart', detail: 'pętla restartów (14)' },
+    { ts: ago(40), name: 'redis', kind: 'crash', detail: 'OOM (brak pamięci)' },
+    { ts: ago(180), name: 'backup', kind: 'stop', detail: 'kod wyjścia 0' },
+    { ts: ago(900), name: 'grafana', kind: 'healthy', detail: null },
+  ],
+  gpu: [{ ts: ago(300), name: 'comfyui', kind: 'stop', detail: 'kod wyjścia 0' }],
+});
+let containers = seedContainers();
+let events = seedEvents();
+
+const PROTECTED_PROJECTS = ['servercontroller'], PROTECTED_SERVICES = ['web', 'db'];
+const isProtected = c => PROTECTED_PROJECTS.includes(c.project) && ['running', 'paused'].includes(c.state) && PROTECTED_SERVICES.includes(c.service);
+// Pigułka stanu: kody wyjścia 0/137/143 to zatrzymanie celowe, inne (albo OOM) to awaria
+const pillClass = c => c.state === 'paused' ? 'warn'
+  : c.state === 'running' ? 'ok'
+    : c.state === 'restarting' || c.oom || ![0, 137, 143].includes(c.exit_code) ? 'bad' : 'gray';
+
+function dockerAgent(key) {
+  if (!containers[key]) throw new ApiError('nieznany serwer', 404);
+  return key;
+}
+
+function dockerContainers(key) {
+  const list = containers[dockerAgent(key)].map(c => ({
+    ...c, protected: isProtected(c), cls: pillClass(c), up_since: c.running ? c.started_at : null,
+  }));
+  list.sort((a, b) => (a.project || '~').localeCompare(b.project || '~') || a.name.localeCompare(b.name));
+  return {
+    state: { ok: !ctl.dockerDown, error: ctl.dockerDown ? 'ConnectError' : null, checked: new Date().toISOString(), has_data: true },
+    containers: list,
+  };
+}
+
+const dockerEvents = key => events[dockerAgent(key)].slice(0, 40);
+
+// Błędy akcji wracają jak w backendzie: 400 z {ok:false, message}
+function dockerAction(key, id, act) {
+  const c = containers[dockerAgent(key)].find(x => x.id === id);
+  const fail = message => { throw new ApiError(message, 400, { ok: false, message }); };
+  if (!c) fail('Nie znaleziono kontenera, odśwież listę.');
+  if (act !== 'start' && isProtected(c)) fail(`${c.name} należy do panelu: zatrzymanie z panelu jest zablokowane.`);
+  if (act === 'stop') {
+    Object.assign(c, { state: 'exited', running: false, exit_code: 0, oom: false, finished_at: ago(0) });
+    delete c.cpu; delete c.mem;
+  } else {
+    Object.assign(c, { state: 'running', running: true, started_at: ago(0), cpu: 0.5, mem: 60 * MB });
+  }
+  events[key].unshift({ ts: ago(0), name: c.name, kind: act === 'stop' ? 'stop' : act === 'start' ? 'up' : 'restart', detail: act === 'stop' ? 'kod wyjścia 0' : null });
+  return { ok: true, message: `${c.name}: ${act} wykonane` };
+}
+
+function dockerLogs(key, id) {
+  const c = containers[dockerAgent(key)].find(x => x.id === id);
+  if (!c) return { text: 'Błąd agenta: 404' };
+  const text = Array.from({ length: 12 }, (_, i) => `${ago(12 - i)} ${c.name}: ${i % 4 === 3 ? 'WARN powolne zapytanie' : 'INFO obsłużono żądanie'}`).join('\n');
+  return { text };
+}
+
+// [metoda, wzorzec ścieżki, handler(parametr, body, query, dopasowanie)]
 const routes = [
   ['GET', /^\/api\/docker\/timeline$/, (_, __, q) => timeline(q.get('range'))],
+  ['GET', /^\/api\/docker\/([^/]+)\/containers$/, key => dockerContainers(key)],
+  ['GET', /^\/api\/docker\/([^/]+)\/events$/, key => dockerEvents(key)],
+  ['POST', /^\/api\/docker\/([^/]+)\/c\/([0-9a-f]{12})\/(start|stop|restart)$/, (_, __, ___, m) => dockerAction(m[1], m[2], m[3])],
+  ['GET', /^\/api\/docker\/([^/]+)\/c\/([0-9a-f]{12})\/logs$/, (_, __, ___, m) => dockerLogs(m[1], m[2])],
   ['GET', /^\/api\/ping$/, (_, __, q) => ping(q.get('range'))],
   ['GET', /^\/api\/metrics$/, (_, __, q) => metrics(q.get('server'), q.get('range'))],
   ['GET', /^\/api\/session$/, () => ({ ...SESSION, authenticated: loggedIn })],
@@ -155,7 +252,7 @@ export async function mockRequest(method, url, body) {
   const path = url.split('?')[0];
   for (const [m, re, fn] of routes) {
     const hit = m === method && path.match(re);
-    if (hit) return structuredClone(fn(hit[1], body, new URLSearchParams(url.split('?')[1] || '')));
+    if (hit) return structuredClone(fn(hit[1], body, new URLSearchParams(url.split('?')[1] || ''), hit));
   }
   throw new ApiError(`brak mocka dla ${method} ${path}`, 404);
 }
