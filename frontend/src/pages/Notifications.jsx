@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ApiError, get, post } from '../api.js';
-import { usePoll } from '../hooks.js';
+import { useMsg, usePoll } from '../hooks.js';
 import { Loading, Msg, Pill, Time } from '../components/ui.jsx';
 import { disablePush, enablePush, getSub, hasPush, isIOS, standalone, testPush } from '../pwa.js';
 
@@ -82,7 +82,7 @@ const NUMS = [['cpu', 'CPU od (%)'], ['ram', 'RAM od (%)'], ['disk', 'Dysk od (%
 
 function SettingsForm({ settings, limits }) {
   const [f, setF] = useState(settings);
-  const [msg, setMsg] = useState(null);
+  const [msg, setMsg] = useMsg();
   const submit = async e => {
     e.preventDefault();
     const body = { ...f };
@@ -107,7 +107,7 @@ function SettingsForm({ settings, limits }) {
       </div>
       <p className="muted">0 wyłącza dany próg. Alert pojawia się, gdy wartość utrzymuje się powyżej progu przez podany czas, a ustępuje dopiero po spadku o 5 poniżej progu.</p>
       <button>Zapisz</button>
-      <Msg msg={msg} />
+      <Msg msg={msg} onClose={() => setMsg(null)} />
     </form>
   );
 }
