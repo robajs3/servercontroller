@@ -123,4 +123,15 @@ describe('StatusCard: Wake-on-LAN', () => {
     await user.click(screen.getByRole('button', { name: 'Wyślij WoL' }));
     await waitFor(() => expect(action).toHaveBeenCalledWith('/api/actions/wake', undefined));
   });
+
+  it('komunikat po akcji można zamknąć przyciskiem ✕', async () => {
+    const user = userEvent.setup();
+    action.mockResolvedValue({ ok: true, message: 'Wysłano magic packet.' });
+    await show({ state: 'OFFLINE', icmp_ok: false, tcp_ok: false });
+    await user.click(wake());
+    await user.click(screen.getByRole('button', { name: 'Wyślij WoL' }));
+    expect(await screen.findByText('Wysłano magic packet.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Zamknij komunikat' }));
+    expect(screen.queryByText('Wysłano magic packet.')).not.toBeInTheDocument();
+  });
 });
