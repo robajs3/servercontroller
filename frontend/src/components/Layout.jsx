@@ -1,7 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { useSession } from '../session.jsx';
 import InstallBanner from './InstallBanner.jsx';
+import ThemeToggle from './ThemeToggle.jsx';
+import { getTheme, setTheme } from '../theme.js';
 import { resyncPush } from '../pwa.js';
 
 const ICONS = {
@@ -20,6 +22,9 @@ const Icon = ({ n }) => (
 export default function Layout() {
   const { camera_enabled, logout } = useSession();
   useEffect(() => { resyncPush(); }, []);
+  // Tryb trzyma Layout, bo przyciski są dwa (lewy pasek na PC, górny pasek na telefonie) i muszą pokazywać to samo.
+  const [theme, setThemeMode] = useState(getTheme);
+  const changeTheme = m => setThemeMode(setTheme(m));
 
   // [ścieżka, ikona, pełna etykieta (lewy pasek), krótka etykieta (dolna nawigacja)]
   const items = [
@@ -41,6 +46,7 @@ export default function Layout() {
           ))}
         </nav>
         <div className="spacer" />
+        <ThemeToggle mode={theme} onChange={changeTheme} />
         <button className="ghost" onClick={logout}><Icon n="logout" />Wyloguj</button>
       </aside>
 
@@ -48,7 +54,10 @@ export default function Layout() {
         <InstallBanner />
         <header className="topbar">
           <div className="brand"><i><Icon n="servers" /></i>Panel</div>
-          <button className="ghost sm" onClick={logout}>Wyloguj</button>
+          <div className="row">
+            <ThemeToggle mode={theme} onChange={changeTheme} className="ghost sm" short />
+            <button className="ghost sm" onClick={logout}>Wyloguj</button>
+          </div>
         </header>
         <main><Outlet /></main>
       </div>
