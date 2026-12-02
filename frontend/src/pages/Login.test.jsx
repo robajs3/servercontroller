@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const refresh = vi.hoisted(() => vi.fn());
-vi.mock('../session.jsx', () => ({ useSession: () => ({ refresh }) }));
+const sess = vi.hoisted(() => ({ expired: false }));
+vi.mock('../session.jsx', () => ({ useSession: () => ({ refresh, expired: sess.expired }) }));
 vi.mock('../api.js', async importOriginal => ({ ...(await importOriginal()), post: vi.fn() }));
 import { ApiError, post } from '../api.js';
 import Login from './Login.jsx';
@@ -23,7 +24,7 @@ const login = async () => {
   await flush();
 };
 
-beforeEach(() => { vi.resetAllMocks(); });
+beforeEach(() => { vi.resetAllMocks(); sess.expired = false; });
 afterEach(() => { vi.useRealTimers(); });
 
 describe('Login', () => {
@@ -74,5 +75,21 @@ describe('Login', () => {
     await login();
     expect(submit()).toBeDisabled();
     expect(submit()).toHaveTextContent('Spróbuj za 60 s');
+  });
+  it('po wygaśnięciu sesji pokazuje komunikat, a zwykłe wejście na logowanie go nie ma', () => {
+    const { unmount } = render(<Login />);
+    expect(screen.queryByText(/Sesja wygasła/)).not.toBeInTheDocument();
+    unmount();
+    sess.expired = true;
+    render(<Login />);
+    expect(screen.getByRole('status')).toHaveTextContent('Sesja wygasła. Zaloguj się ponownie.');
+  });
+
+  it('błąd logowania zastępuje komunikat o wygasłej sesji', async () => {
+    sess.expired = true;
+    post.mockRejectedValue(new ApiError('Nieprawidłowe dane logowania', 401, { ok: false }));
+    await login();
+    expect(screen.getByRole('alert')).toHaveTextContent('Nieprawidłowe dane logowania');
+    expect(screen.queryByText(/Sesja wygasła/)).not.toBeInTheDocument();
   });
 });
