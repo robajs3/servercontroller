@@ -6,6 +6,7 @@ export const THEME_LABELS = { auto: 'Auto', light: 'Jasny', dark: 'Ciemny' };
 export const THEME_COLOR = { light: '#f5f6f8', dark: '#0f1115' };
 
 const KEY = 'theme';
+const EVENT = 'themechange';
 const QUERY = '(prefers-color-scheme: light)';
 
 const store = {
@@ -34,6 +35,14 @@ export function applyTheme(mode = getTheme()) {
   else root.removeAttribute('data-theme');
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', THEME_COLOR[resolveTheme(mode)]);
+  // Powiadamia to, czego CSS nie przemaluje sam (np. wykresy Chart.js): także przy zmianie ustawienia systemu w trybie auto.
+  window.dispatchEvent(new Event(EVENT));
+}
+
+// Nasłuch zmiany widocznego motywu. Zwraca funkcję odpinającą.
+export function onThemeChange(fn) {
+  window.addEventListener(EVENT, fn);
+  return () => window.removeEventListener(EVENT, fn);
 }
 
 // Zapisuje wybór i od razu go stosuje. Nieznana wartość = auto. Zwraca zastosowany tryb.
