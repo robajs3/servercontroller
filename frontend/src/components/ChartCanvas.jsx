@@ -3,15 +3,27 @@ import {
   BarController, BarElement, CategoryScale, Chart, Legend, LineController, LineElement,
   LinearScale, PointElement, Tooltip,
 } from 'chart.js';
+import { useChartColors } from '../chartColors.js';
 import { tickFmt } from '../format.js';
 
 Chart.register(BarController, BarElement, CategoryScale, Legend, LineController, LineElement, LinearScale, PointElement, Tooltip);
-Chart.defaults.color = '#8b93a1';
-Chart.defaults.borderColor = '#262a33';
+
+// Chart.js nie czyta zmiennych CSS, a zmiana Chart.defaults nie przemalowuje osi istniejącego wykresu,
+// więc kolory tekstu i siatki ustawiamy na instancji przy każdej zmianie motywu.
+function paint(chart, k) {
+  chart.options.color = k.text;
+  for (const s of Object.values(chart.options.scales)) {
+    s.ticks.color = k.text;
+    s.title.color = k.text;
+    s.grid.color = k.grid;
+    s.border.color = k.grid;
+  }
+}
 
 // Wykres liniowy z osią czasu (etykiety = ISO). `range` wpływa tylko na format etykiet osi X.
 // Instancja powstaje raz; dane podmieniane są bez animacji, jak w oryginale.
 export default function ChartCanvas({ labels, datasets, range, scales = {}, label, summary }) {
+  const colors = useChartColors();
   const sumId = useId();
   const ref = useRef(null);
   const chart = useRef(null);
@@ -38,10 +50,11 @@ export default function ChartCanvas({ labels, datasets, range, scales = {}, labe
 
   useEffect(() => {
     const c = chart.current; if (!c) return;
+    paint(c, colors);
     c.data.labels = labels;
     c.data.datasets = datasets;
     c.update('none');
-  }, [labels, datasets, range]);
+  }, [labels, datasets, range, colors]);
 
   return (
     <>
