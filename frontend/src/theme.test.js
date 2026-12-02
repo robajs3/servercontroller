@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { THEME_COLOR, applyTheme, getTheme, initTheme, resolveTheme, setTheme } from './theme.js';
+import { THEME_COLOR, applyTheme, getTheme, initTheme, onThemeChange, resolveTheme, setTheme } from './theme.js';
 
 const html = document.documentElement;
 const meta = () => document.querySelector('meta[name="theme-color"]');
@@ -140,5 +140,32 @@ describe('initTheme', () => {
     const off = initTheme();
     expect(typeof off).toBe('function');
     expect(() => off()).not.toThrow();
+  });
+});
+
+describe('onThemeChange', () => {
+  it('wywołuje nasłuch przy setTheme', () => {
+    const fn = vi.fn();
+    const off = onThemeChange(fn);
+    setTheme('light');
+    expect(fn).toHaveBeenCalledTimes(1);
+    off();
+  });
+
+  it('po odpięciu już nie wywołuje', () => {
+    const fn = vi.fn();
+    onThemeChange(fn)();
+    setTheme('dark');
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('w trybie auto wywołuje nasłuch przy zmianie ustawienia systemu', () => {
+    const sys = fakeSystem(false);
+    const stop = initTheme();
+    const fn = vi.fn();
+    const off = onThemeChange(fn);
+    sys.set(true);
+    expect(fn).toHaveBeenCalledTimes(1);
+    off(); stop();
   });
 });
