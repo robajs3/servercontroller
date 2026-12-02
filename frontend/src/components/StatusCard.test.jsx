@@ -209,4 +209,10 @@ describe('StatusCard: Wake-on-LAN', () => {
     await user.click(screen.getByRole('button', { name: 'Zamknij komunikat' }));
     expect(screen.queryByText('Wysłano magic packet.')).not.toBeInTheDocument();
   });
+
+  it('ICMP i TCP przeszły, ale bez czasu (null): pokazuje „–” zamiast wywalić kartę', async () => {
+    await show({ icmp_ok: true, icmp_ms: null, tcp_ok: true, tcp_ms: null });
+    expect(screen.getAllByText('–')).toHaveLength(2);
+    expect(shutdown()).toBeEnabled();
+  });
 });
