@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useSession } from '../session.jsx';
+import ErrorBoundary from './ErrorBoundary.jsx';
 import InstallBanner from './InstallBanner.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { getTheme, setTheme } from '../theme.js';
@@ -21,6 +22,7 @@ const Icon = ({ n }) => (
 
 export default function Layout() {
   const { camera_enabled, logout } = useSession();
+  const { pathname } = useLocation();
   useEffect(() => { resyncPush(); }, []);
   // Tryb trzyma Layout, bo przyciski są dwa (lewy pasek na PC, górny pasek na telefonie) i muszą pokazywać to samo.
   const [theme, setThemeMode] = useState(getTheme);
@@ -59,7 +61,7 @@ export default function Layout() {
             <button className="ghost sm" onClick={logout}>Wyloguj</button>
           </div>
         </header>
-        <main><Outlet /></main>
+        <main><ErrorBoundary resetKey={pathname}><Outlet /></ErrorBoundary></main>
       </div>
 
       <nav className="bottomnav" aria-label="Nawigacja">
