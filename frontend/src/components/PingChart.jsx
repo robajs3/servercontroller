@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { get, qs } from '../api.js';
+import { useChartColors } from '../chartColors.js';
 import { usePoll } from '../hooks.js';
 import { RANGES_PING, maxOf } from '../format.js';
 import ChartCanvas from './ChartCanvas.jsx';
@@ -12,18 +13,19 @@ const SCALES = {
 
 export default function PingChart() {
   const [range, setRange] = useState('1h');
+  const colors = useChartColors();
   const { data, error, updatedAt } = usePoll(() => get('/api/ping?' + qs({ range })), [range], 15000);
   const { labels, datasets } = useMemo(() => {
     const d = data || [];
     return {
       labels: d.map(x => x.t),
       datasets: [
-        { label: 'ping śr. (ms)', data: d.map(x => x.rtt), borderColor: '#4ade80', pointRadius: 0, tension: .2, yAxisID: 'y', spanGaps: false },
-        { label: 'max (ms)', data: d.map(x => x.max), borderColor: '#60a5fa55', pointRadius: 0, yAxisID: 'y' },
-        { label: 'utrata (%)', type: 'bar', data: d.map(x => x.loss), backgroundColor: '#f87171', yAxisID: 'y1' },
+        { label: 'ping śr. (ms)', data: d.map(x => x.rtt), borderColor: colors.ping, pointRadius: 0, tension: .2, yAxisID: 'y', spanGaps: false },
+        { label: 'max (ms)', data: d.map(x => x.max), borderColor: colors.max, pointRadius: 0, yAxisID: 'y' },
+        { label: 'utrata (%)', type: 'bar', data: d.map(x => x.loss), backgroundColor: colors.loss, yAxisID: 'y1' },
       ],
     };
-  }, [data]);
+  }, [data, colors]);
   const summary = useMemo(() => {
     if (!data) return '';
     const ok = data.filter(x => x.rtt != null);
