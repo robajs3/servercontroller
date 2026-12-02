@@ -67,11 +67,12 @@ Kolumna „Dane”: **JSON** to prawdziwy endpoint backendu, **mock** to odpowie
 | `pages/Camera` + `CameraSnap` | zdjęcie i podgląd na żywo, komunikat błędu zamiast zepsutego obrazka | obrazy `/camera/*` (bez mocka) |
 | `pages/Notifications` + `InstallBanner` | zgoda na push, progi alertów, urządzenia, historia, baner instalacji | JSON + mock (bez włączania push) |
 | `Layout`, `ui` (`Msg`, `Updated`), `useMsg` | szkielet, komunikaty z ✕ i znacznik „Zaktualizowano X s temu” | n/d |
+| `ErrorBoundary` | błąd renderowania jednej strony pokazuje komunikat z „Spróbuj ponownie”, nawigacja zostaje, zmiana ścieżki czyści błąd | n/d |
 
 ### Etapy
 
 - **F1 ✅** JSON API `/api/*` dla wszystkich widoków (bez wersjonowania `/v1`).
-- **F2 ✅** Vite + React, logowanie, routing, wspólny klient API (`api.js`: CSRF, 401, `Retry-After`).
+- **F2 ✅** Vite + React, logowanie, routing, wspólny klient API (`api.js`: CSRF z jednym ponowieniem po wygasłym tokenie, 401 z komunikatem „Sesja wygasła”, `Retry-After`, limit czasu żądania 15 s, odpowiedź 200 bez JSON-a traktowana jako błąd).
 - **F3 ✅** Dashboard: status, sterowanie, wykresy, zasoby.
 - **F4 w toku:** strony Docker, Stosy, Kamera i Powiadomienia działają na JSON API, potwierdzenia operacji są w `ConfirmDialog`, kamera ma stan błędu, a tryb mock obsługuje wszystkie strony poza kamerą (obrazy `/camera/*`). Do zrobienia: motyw jasny/ciemny, PWA z ostatnim statusem w cache, edytor stosów z podświetlaniem YAML i podglądem różnic.
 
@@ -310,14 +311,15 @@ python -m unittest discover tests
 Testy z bazą wymagają osobnej, pustej bazy PostgreSQL o nazwie kończącej się na `test` (czyszczą tabele):
 `TEST_DATABASE_URL=postgresql+psycopg://panel:HASLO@localhost/paneltest python -m unittest discover tests`.
 
-**Frontend:** Vitest + Testing Library, 113 testów w 16 plikach:
+**Frontend:** Vitest + Testing Library, 202 testy w 24 plikach:
 
-- komponenty i logika: `ConfirmDialog`, `StatusCard`, `CameraSnap`, `ContainerTimeline`, `timeline.js`, `useMsg`, `Msg`,
+- klient API i hooki: `api.js` (CSRF, 401, limit czasu, odpowiedzi bez JSON-a, `action`), `usePoll`, `useNow`, `useCountdown`, `useMsg`,
+- komponenty i logika: `ConfirmDialog`, `StatusCard` (przyciski zależne od stanu, błędy w oknie potwierdzenia), `ServerCard`, `ErrorBoundary`, `Layout`, `CameraSnap`, `ContainerTimeline`, `ChartCanvas`, `timeline.js`, `Msg`,
 - strony: `Login` (w tym odliczanie po 429), `Camera` (stan błędu), `Docker`, `Stacks` i `Notifications` (okna potwierdzenia i to, co po nich trafia do API; dodatkowo znacznik aktualizacji w Dockerze i `aria-pressed` w edytorze stosów),
 - mocki: ping i metryki, Docker, stosy i powiadomienia (kształt odpowiedzi, walidacja, błędy).
 
 Testy stron podmieniają `api.js`, więc nie sprawdzają backendu, a testy mocków sprawdzają same mocki, nie ich zgodność z backendem.
-Bez testów są m.in. `PingChart`, `ResourcesChart`, `ChartCanvas`, `ServerCard`, `Dashboard` i `pwa.js`.
+Bez testów są m.in. `PingChart`, `ResourcesChart`, `Dashboard` i `pwa.js`; backend nie ma testu flagi `csrf` w odpowiedzi 400.
 
 ```
 cd frontend
