@@ -1,9 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 // Podgląd kamery na pulpicie: odświeżany co 10 s, tylko gdy karta jest widoczna.
+// Gdy pobranie zdjęcia się nie uda, zamiast zepsutego obrazka jest komunikat, a kolejne odświeżenie próbuje ponownie.
 export default function CameraSnap() {
   const img = useRef(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     const t = setInterval(() => {
       if (document.visibilityState === 'visible' && img.current) img.current.src = '/camera/snapshot?t=' + Date.now();
@@ -13,7 +15,9 @@ export default function CameraSnap() {
   return (
     <section className="card">
       <div className="row"><h3>Kamera</h3><Link className="tab" to="/camera">Na żywo</Link></div>
-      <img ref={img} className="cam" alt="Podgląd kamery" src="/camera/snapshot" />
+      {failed && <p className="err" role="alert">Kamera niedostępna. Kolejna próba za kilka sekund.</p>}
+      <img ref={img} className="cam" alt="Podgląd kamery" src="/camera/snapshot" hidden={failed}
+           onLoad={() => setFailed(false)} onError={() => setFailed(true)} />
     </section>
   );
 }
