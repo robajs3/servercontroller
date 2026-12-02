@@ -9,15 +9,16 @@ export default function Camera() {
   const timer = useRef(null);
   const live = useRef(false);
   const [status, setStatus] = useState('');
+  const [failed, setFailed] = useState(false);
   const [snapSrc, setSnapSrc] = useState(SNAP);
 
   const stop = useCallback(() => {
-    clearTimeout(timer.current); live.current = false;
+    clearTimeout(timer.current); live.current = false; setFailed(false);
     setSnapSrc(`${SNAP}?t=${Date.now()}`);
     setStatus('Zatrzymano (widoczne zdjęcie).');
   }, []);
   const start = () => {
-    clearTimeout(timer.current); live.current = true;
+    clearTimeout(timer.current); live.current = true; setFailed(false);
     setSnapSrc(`${STREAM}?t=${Date.now()}`);
     setStatus(`Na żywo. Podgląd zatrzyma się po zmianie karty lub po ${Math.round(MAX / 60)} min.`);
     timer.current = setTimeout(stop, MAX * 1000);
@@ -37,8 +38,10 @@ export default function Camera() {
         <button onClick={start}>▶ Na żywo</button><button className="ghost" onClick={stop}>■ Stop</button>
         <button className="ghost" onClick={stop}>Odśwież zdjęcie</button>
         <a className="tab" href={`${SNAP}?download=1`}>Pobierz zdjęcie</a></div>
-      <img ref={img} className="cam" alt="Podgląd kamery" src={snapSrc}
-           onError={() => { live.current = false; setStatus('Kamera niedostępna lub zbyt wiele podglądów naraz.'); }} />
+      {failed && <p className="err" role="alert">Kamera niedostępna lub zbyt wiele podglądów naraz. Spróbuj ponownie za chwilę.</p>}
+      <img ref={img} className="cam" alt="Podgląd kamery" src={snapSrc} hidden={failed}
+           onLoad={() => setFailed(false)}
+           onError={() => { live.current = false; setFailed(true); setStatus(''); }} />
       <p className="muted">{status}</p>
     </section>
   );
