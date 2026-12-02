@@ -35,4 +35,7 @@ describe('summaryText', () => {
   it('bez odcinków zwraca brak danych', () => {
     expect(summaryText({ name: 'x', segs: [], marks: [] }, T0, T0 + 3600e3)).toBe('brak danych');
   });
+  it('pusty zakres (from == to) nie daje NaN ani dzielenia przez zero', () => {
+    expect(summaryText(row, T0, T0)).toBe('brak danych');
+  });
 });
