@@ -5,7 +5,15 @@ import { gb, pct, rate, uptime } from '../format.js';
 
 export default function ServerCard({ agent }) {
   const { data, error, updatedAt } = usePoll(() => get('/api/servers/' + agent.key), [agent.key], 10000);
-  if (!data) return <section className="card">{error ? <p className="err">{error}</p> : '…'}</section>;
+  if (!data) {
+    // Bez danych karta i tak ma nazwę serwera (z sesji), żeby błąd było wiadomo do czego się odnosi
+    return (
+      <section className="card" aria-busy={!error}>
+        <h3>{agent.name}</h3>
+        {error ? <p className="err" role="alert">Nie udało się pobrać danych: {error}</p> : <p className="muted">Ładowanie…</p>}
+      </section>
+    );
+  }
   const st = data.state, d = st && st.data;
   return (
     <section className="card">
