@@ -6,6 +6,8 @@ import ConfirmDialog from './ConfirmDialog.jsx';
 
 const LABEL = { ONLINE: 'ONLINE', OFFLINE: 'OFFLINE', BOOTING: 'URUCHAMIANIE…', SHUTTING_DOWN: 'WYŁĄCZANIE…' };
 const CLS = { ONLINE: 'ok', OFFLINE: 'bad' };
+// Czas odpowiedzi do kafelka: „brak” gdy sonda nie przeszła, „–” gdy przeszła, ale agent nie podał czasu (null)
+const fmtMs = (ok, v) => (ok ? (v != null ? `${v.toFixed(1)} ms` : '–') : 'brak');
 
 export default function StatusCard({ name }) {
   const { data: s, error, updatedAt, reload } = usePoll(() => get('/api/status'), [], 5000);
@@ -52,8 +54,8 @@ export default function StatusCard({ name }) {
           <Tile wide label="Status" sub={s.host}>
             <span><Pill cls={CLS[s.state] || 'warn'}>{LABEL[s.state] || '—'}</Pill></span>
           </Tile>
-          <Tile label="ICMP" value={s.icmp_ok ? `${s.icmp_ms.toFixed(1)} ms` : 'brak'} />
-          <Tile label="TCP" value={s.tcp_ok ? `${s.tcp_ms.toFixed(1)} ms` : 'brak'} />
+          <Tile label="ICMP" value={fmtMs(s.icmp_ok, s.icmp_ms)} />
+          <Tile label="TCP" value={fmtMs(s.tcp_ok, s.tcp_ms)} />
           {s.since && <Tile wide label="Od"><b className="t-val net"><Time iso={s.since} /></b></Tile>}
         </div>
       )}
