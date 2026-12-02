@@ -52,4 +52,10 @@ describe('ContainerTimeline', () => {
     render(<ContainerTimeline srv="nas" />);
     expect(await screen.findByText(/Brak danych/)).toBeVisible();
   });
+
+  it('zakres zerowej długości (from == to) nie wywraca osi', async () => {
+    get.mockResolvedValue({ from: iso(0), to: iso(0), rows: [{ name: 'db', segs: [[iso(0), iso(0), 'up']], marks: [] }] });
+    render(<ContainerTimeline srv="nas" />);
+    expect(await bar()).toHaveAccessibleName('db: brak danych');
+  });
 });
