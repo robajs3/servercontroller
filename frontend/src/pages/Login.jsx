@@ -6,7 +6,7 @@ import { useSession } from '../session.jsx';
 const FALLBACK_WAIT = 60;   // limit logowania to 5/min; tyle czekamy, gdy serwer nie poda Retry-After
 
 export default function Login() {
-  const { refresh } = useSession();
+  const { refresh, expired } = useSession();
   const [f, setF] = useState({ username: '', password: '', code: '' });
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -37,6 +37,7 @@ export default function Login() {
     <form className="card narrow" onSubmit={submit}>
       <h2>Logowanie</h2>
       {err && <p className="err" role="alert">{err}</p>}
+      {expired && !err && <p className="muted" role="status">Sesja wygasła. Zaloguj się ponownie.</p>}
       <label className="sr-only" htmlFor="login-user">Użytkownik</label>
       <input id="login-user" name="username" placeholder="Użytkownik" autoComplete="username" required autoFocus value={f.username} onChange={set('username')} />
       <label className="sr-only" htmlFor="login-pw">Hasło</label>
