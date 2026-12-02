@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef } from 'react';
 
 // Okno potwierdzenia na natywnym <dialog>. Zawartość (np. pole hasła) przekazujemy jako children.
-export default function ConfirmDialog({ open, title, confirmLabel = 'Potwierdź', danger, busy, onConfirm, onCancel, children }) {
+// error: komunikat o nieudanej akcji pokazywany w oknie (rodzic nie zamyka go wtedy, żeby można było poprawić dane i ponowić).
+export default function ConfirmDialog({ open, title, confirmLabel = 'Potwierdź', danger, busy, error, onConfirm, onCancel, children }) {
   const ref = useRef(null);
   const titleId = useId();
 
@@ -20,6 +21,7 @@ export default function ConfirmDialog({ open, title, confirmLabel = 'Potwierdź'
       <form onSubmit={submit}>
         <h3 id={titleId}>{title}</h3>
         {children}
+        {error && <p className="err" role="alert">{error}</p>}
         <div className="dlg-btns">
           <button type="button" className="ghost" onClick={onCancel} disabled={busy}>Anuluj</button>
           <button className={danger ? 'danger' : ''} disabled={busy}>{confirmLabel}</button>
