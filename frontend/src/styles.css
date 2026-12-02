@@ -157,6 +157,7 @@ textarea.code{width:100%;font:13px ui-monospace,monospace;background:var(--code-
 .dlg-btns{display:flex;justify-content:flex-end;gap:.5rem;margin-top:1rem}
 .dialog label{display:block}.dialog input{display:block;width:100%;margin-top:.3rem}
 .updated{font-size:.8rem;margin:.2rem 0 0}
+.theme-btn{display:inline-flex;align-items:center;gap:.4rem}
 
 .msg{display:flex;gap:.6rem;align-items:flex-start;justify-content:space-between}
 .msg>div{flex:1;min-width:0}.msg p{margin:.4rem 0}.msg .ghost{flex:none}
