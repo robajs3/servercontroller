@@ -83,22 +83,23 @@ i Chart.js bez nakładki. Czy migrować do TypeScriptu i TanStack Query, ustalam
 
 ## Funkcje
 
-Właścicielem wszystkich funkcji jest **@robajs3** (projekt indywidualny). Status: ✅ działa u mnie, 🧪 zaimplementowane, ale niepotwierdzone na docelowym sprzęcie (zakres testów automatycznych opisuje sekcja [Testy](#testy)), ⬜ planowane.
+Właścicielem wszystkich funkcji jest **@robajs3** (projekt indywidualny). Priorytet MoSCoW: MUST (konieczne), SHOULD (ważne), COULD (opcjonalne), WONT (świadomie poza zakresem). Status: ✅ działa u mnie, 🧪 zaimplementowane, ale niepotwierdzone na docelowym sprzęcie (zakres testów automatycznych opisuje sekcja [Testy](#testy)), ⬜ planowane.
 
-| Funkcja | Status | Właściciel |
-|---|---|---|
-| [Logowanie, 2FA i dziennik zdarzeń](#logowanie-2fa-i-dziennik-zdarzeń) | ✅ działa | @robajs3 |
-| [Status serwera głównego](#status-serwera-głównego) | ✅ działa | @robajs3 |
-| [Wykres pingów](#wykres-pingów) | ✅ działa | @robajs3 |
-| [Włączanie serwera (Wake-on-LAN)](#włączanie-serwera-wake-on-lan) | 🧪 zaimplementowane, do potwierdzenia na sprzęcie | @robajs3 |
-| [Wyłączanie serwera](#wyłączanie-serwera) | 🧪 zaimplementowane, do potwierdzenia na sprzęcie | @robajs3 |
-| [Zasoby serwerów](#zasoby-serwerów) | ✅ działa | @robajs3 |
-| [Wykresy zasobów](#wykresy-zasobów) | ✅ działa | @robajs3 |
-| [Kontenery Docker](#kontenery-docker) | ✅ działa, do potwierdzenia na sprzęcie | @robajs3 |
-| [Oś czasu awarii kontenerów](#oś-czasu-awarii-kontenerów) | ✅ działa | @robajs3 |
-| [Stosy docker compose](#stosy-docker-compose) | ✅ działa | @robajs3 |
-| [Podgląd z kamery](#podgląd-z-kamery) | 🧪 zaimplementowane, do potwierdzenia na sprzęcie | @robajs3 |
-| [Powiadomienia push i alerty (PWA)](#powiadomienia-push-i-alerty-pwa) | ✅ działa | @robajs3 |
+| Funkcja | MoSCoW | Status | Właściciel |
+|---|---|---|---|
+| [Logowanie, 2FA i dziennik zdarzeń](#logowanie-2fa-i-dziennik-zdarzeń) | MUST | ✅ działa | @robajs3 |
+| [Status serwera głównego](#status-serwera-głównego) | MUST | ✅ działa | @robajs3 |
+| [Wykres pingów](#wykres-pingów) | MUST | ✅ działa | @robajs3 |
+| [Włączanie serwera (Wake-on-LAN)](#włączanie-serwera-wake-on-lan) | MUST | 🧪 zaimplementowane, do potwierdzenia na sprzęcie | @robajs3 |
+| [Wyłączanie serwera](#wyłączanie-serwera) | MUST | 🧪 zaimplementowane, do potwierdzenia na sprzęcie | @robajs3 |
+| [Zasoby serwerów](#zasoby-serwerów) | MUST | ✅ działa | @robajs3 |
+| [Wykresy zasobów](#wykresy-zasobów) | SHOULD | ✅ działa | @robajs3 |
+| [Kontenery Docker](#kontenery-docker) | MUST | ✅ działa, do potwierdzenia na sprzęcie | @robajs3 |
+| [Oś czasu awarii kontenerów](#oś-czasu-awarii-kontenerów) | SHOULD | ✅ działa | @robajs3 |
+| [Stosy docker compose](#stosy-docker-compose) | SHOULD | ✅ działa | @robajs3 |
+| [Podgląd z kamery](#podgląd-z-kamery) | COULD | 🧪 zaimplementowane, do potwierdzenia na sprzęcie | @robajs3 |
+| [Powiadomienia push i alerty (PWA)](#powiadomienia-push-i-alerty-pwa) | COULD | ✅ działa | @robajs3 |
+| Wielu użytkowników (role, osobne konta) | WONT | ⬜ poza zakresem: panel ma jedno konto administratora | @robajs3 |
 
 ### Logowanie, 2FA i dziennik zdarzeń
 
