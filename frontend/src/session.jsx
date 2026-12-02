@@ -18,7 +18,8 @@ export function SessionProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => setS(prev => (prev && prev.authenticated ? { ...prev, authenticated: false } : prev)));
+    // expired: Login pokazuje, że sesja wygasła (a nie że ktoś się wylogował); kolejny refresh() zeruje flagę
+    setUnauthorizedHandler(() => setS(prev => (prev && prev.authenticated ? { ...prev, authenticated: false, expired: true } : prev)));
     refresh();
   }, [refresh]);
 
