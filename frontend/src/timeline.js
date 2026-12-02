@@ -19,13 +19,14 @@ export function describeAt(row, t, tol) {
 
 // Udział czasu w stanach w zakresie [from, to] (ms) jako tekst, np. "działa 95%, awaria 5%"
 export function summaryText(row, from, to) {
+  const span = Math.max(to - from, 1);   // from == to nie może dać dzielenia przez zero
   const acc = {};
   for (const [s, e, st] of row.segs) {
     const a = Math.max(ms(s), from), b = Math.min(ms(e), to);
     if (b > a) acc[st] = (acc[st] || 0) + (b - a);
   }
   const parts = Object.entries(acc).sort((x, y) => y[1] - x[1]).map(([st, v]) => {
-    const p = v / (to - from) * 100;
+    const p = v / span * 100;
     return `${STATE_LABEL[st] || st} ${p < 1 ? '<1' : Math.round(p)}%`;
   });
   return parts.length ? parts.join(', ') : 'brak danych';
