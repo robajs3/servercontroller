@@ -43,6 +43,7 @@ def create_app():
     from .spa import spa
     app.register_blueprint(spa)   # ostatni: catch-all dla tras frontendu
 
+    from flask_wtf.csrf import CSRFError
     from werkzeug.exceptions import HTTPException
 
     @app.errorhandler(HTTPException)
@@ -50,7 +51,9 @@ def create_app():
         # API zawsze odpowiada JSON-em (limity, CSRF, 404...), strony frontendu zwykłym błędem
         if request.path.startswith("/api/"):
             msg = {429: "Zbyt wiele żądań, spróbuj za chwilę.", 400: "Nieprawidłowe żądanie lub wygasły token sesji."}.get(e.code, e.description)
-            r = jsonify(error=msg); r.status_code = e.code
+            # csrf=True: żądanie odrzucono przed wykonaniem akcji, więc klient może pobrać nowy token i ponowić je bezpiecznie
+            r = jsonify(error=msg, csrf=True) if isinstance(e, CSRFError) else jsonify(error=msg)
+            r.status_code = e.code
             return r
         return e
 
