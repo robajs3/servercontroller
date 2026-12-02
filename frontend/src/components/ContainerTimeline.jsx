@@ -15,11 +15,12 @@ export default function ContainerTimeline({ srv }) {
 
   const from = data ? new Date(data.from).getTime() : 0;
   const to = data ? new Date(data.to).getTime() : 0;
-  const pct = t => clamp((new Date(t).getTime() - from) / (to - from) * 100);
+  const span = Math.max(to - from, 1);   // from == to (pusty zakres) nie może dać dzielenia przez zero
+  const pct = t => clamp((new Date(t).getTime() - from) / span * 100);
 
   const pick = (row, pos) => {
-    const t = from + pos / 100 * (to - from);
-    setSel({ name: row.name, pos, text: describeAt(row, t, (to - from) * 0.012) });
+    const t = from + pos / 100 * span;
+    setSel({ name: row.name, pos, text: describeAt(row, t, span * 0.012) });
   };
   const onPointer = row => e => {
     const r = e.currentTarget.getBoundingClientRect();
