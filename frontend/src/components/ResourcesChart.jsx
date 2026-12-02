@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { get, qs } from '../api.js';
+import { useChartColors } from '../chartColors.js';
 import { usePoll } from '../hooks.js';
 import { RANGES_PING, lastOf, maxOf } from '../format.js';
 import ChartCanvas from './ChartCanvas.jsx';
@@ -11,14 +12,15 @@ const line = (label, data, c) => ({ label, data, borderColor: c, pointRadius: 0,
 export default function ResourcesChart({ agents }) {
   const [srv, setSrv] = useState(agents[0].key);
   const [range, setRange] = useState('1h');
+  const colors = useChartColors();
   const { data, error, updatedAt } = usePoll(() => get('/api/metrics?' + qs({ server: srv, range })), [srv, range], 15000);
   const { labels, datasets } = useMemo(() => {
     const d = data || [];
     return {
       labels: d.map(x => x.t),
-      datasets: [line('CPU %', d.map(x => x.cpu), '#60a5fa'), line('RAM %', d.map(x => x.ram), '#c084fc'), line('Temp °C', d.map(x => x.temp), '#fb923c')],
+      datasets: [line('CPU %', d.map(x => x.cpu), colors.cpu), line('RAM %', d.map(x => x.ram), colors.ram), line('Temp °C', d.map(x => x.temp), colors.temp)],
     };
-  }, [data]);
+  }, [data, colors]);
   const summary = useMemo(() => {
     if (!data) return '';
     if (!data.length) return `Zakres ${range}: brak pomiarów.`;
