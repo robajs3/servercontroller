@@ -9,27 +9,53 @@ export class ApiError extends Error {
   constructor(message, status, body, retryAfter) { super(message); this.status = status; this.body = body; this.retryAfter = retryAfter; }
 }
 
+export const TIMEOUT_MS = 15000;   // dłużej niż to karta wisiałaby na "…" (np. zerwane połączenie przez Funnel)
+
+// Jedno żądanie z limitem czasu. Zwraca {r, j}: odpowiedź i jej JSON (null, gdy ciało nie jest JSON-em).
+async function send(method, url, body) {
+  const headers = { Accept: 'application/json' };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (method !== 'GET') headers['X-CSRFToken'] = csrf;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
+  try {
+    const r = await fetch(url, { method, headers, credentials: 'same-origin', signal: ctl.signal, body: body === undefined ? undefined : JSON.stringify(body) });
+    const j = await r.json().catch(() => null);
+    if (ctl.signal.aborted) throw new Error('timeout');
+    return { r, j };
+  } catch {
+    throw new ApiError(ctl.signal.aborted ? 'panel nie odpowiada (przekroczono czas oczekiwania)' : 'brak połączenia z panelem', 0);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Nowy token CSRF z /api/session; true, gdy go dostaliśmy
+async function refreshCsrf() {
+  try {
+    const { r, j } = await send('GET', '/api/session');
+    if (!r.ok || !j || !j.csrf) return false;
+    csrf = j.csrf;
+    return true;
+  } catch { return false; }
+}
+
 export async function request(method, url, body, { auth = true } = {}) {
   // Tryb mock (npm run dev:mock): zamiast fetch odpowiada src/mocks. W buildzie produkcyjnym ten blok znika.
   if (import.meta.env.VITE_USE_MOCKS === '1') {
     const { mockRequest } = await import('./mocks/index.js');
     return mockRequest(method, url, body);
   }
-  const headers = { Accept: 'application/json' };
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
-  if (method !== 'GET') headers['X-CSRFToken'] = csrf;
-  let r;
-  try {
-    r = await fetch(url, { method, headers, credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body) });
-  } catch {
-    throw new ApiError('brak połączenia z panelem', 0);
-  }
-  const j = await r.json().catch(() => null);
+  let { r, j } = await send(method, url, body);
+  // Wygasły token CSRF: serwer odrzuca żądanie przed wykonaniem akcji (flaga csrf), więc jedno ponowienie z nowym tokenem jest bezpieczne
+  if (r.status === 400 && j && j.csrf === true && method !== 'GET' && await refreshCsrf()) ({ r, j } = await send(method, url, body));
   if (r.status === 401 && auth) { onUnauthorized(); throw new ApiError('sesja wygasła', 401, j); }
   if (!r.ok) {
     const retryAfter = Number(r.headers.get('Retry-After')) || undefined;   // sekundy; serwer wysyła go przy 429
     throw new ApiError((j && (j.error || j.message)) || 'HTTP ' + r.status, r.status, j, retryAfter);
   }
+  // 200 bez JSON-a (np. strona błędu z proxy) to nie sukces: komponenty oczekują obiektu
+  if (j === null && r.status !== 204) throw new ApiError('nieprawidłowa odpowiedź panelu (HTTP ' + r.status + ')', r.status, null);
   return j;
 }
 
