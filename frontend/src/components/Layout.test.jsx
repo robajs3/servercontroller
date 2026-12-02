@@ -53,3 +53,25 @@ describe('Layout: przełącznik motywu', () => {
     toggles().forEach(b => expect(b).toHaveAccessibleName('Motyw: Ciemny, zmień na Auto'));
   });
 });
+
+describe('Layout: błąd strony', () => {
+  it('wyjątek w stronie pokazuje alert, nawigacja zostaje, a przejście na inną stronę czyści błąd', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const Bomb = () => { throw new Error('boom'); };
+    render(
+      <MemoryRouter>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route index element={<Bomb />} />
+            <Route path="docker" element={<p>strona docker</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Coś poszło nie tak');
+    await userEvent.setup().click(screen.getAllByRole('link', { name: /Docker/ })[0]);
+    expect(screen.getByText('strona docker')).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    vi.restoreAllMocks();
+  });
+});
