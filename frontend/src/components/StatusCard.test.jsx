@@ -41,6 +41,28 @@ describe('StatusCard: przyciski zależne od stanu', () => {
     expect(shutdown()).toBeDisabled();
   });
 
+  it('przed pierwszą odpowiedzią oba przyciski są nieaktywne', () => {
+    get.mockReturnValue(new Promise(() => {}));
+    render(<StatusCard name="Serwer główny" />);
+    expect(wake()).toBeDisabled();
+    expect(shutdown()).toBeDisabled();
+  });
+
+  it('błąd pobierania bez żadnych danych: oba przyciski nieaktywne', async () => {
+    get.mockRejectedValue(new Error('brak połączenia z panelem'));
+    render(<StatusCard name="Serwer główny" />);
+    await screen.findByText('brak połączenia z panelem');
+    expect(wake()).toBeDisabled();
+    expect(shutdown()).toBeDisabled();
+  });
+
+  it('brak danych (stale): WoL zostaje aktywny, bo serwer może być wyłączony', async () => {
+    get.mockResolvedValue(status({ stale: true }));
+    render(<StatusCard name="Serwer główny" />);
+    await screen.findByText('BRAK DANYCH');
+    expect(wake()).toBeEnabled();
+  });
+
   it('brak danych (stale): pokazuje BRAK DANYCH, Wyłącz nieaktywne', async () => {
     get.mockResolvedValue(status({ stale: true }));
     render(<StatusCard name="Serwer główny" />);
@@ -102,6 +124,48 @@ describe('StatusCard: wyłączanie przez ConfirmDialog', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Nieprawidłowe hasło.');
   });
 
+  it('złe hasło: okno zostaje otwarte z błędem w środku, hasło wyczyszczone, fokus na haśle', async () => {
+    const user = userEvent.setup();
+    action.mockResolvedValue({ ok: false, message: 'Nieprawidłowe hasło.' });
+    await show({ state: 'ONLINE' });
+    await user.click(shutdown());
+    await user.type(screen.getByLabelText('Hasło do konta'), 'zle');
+    await user.keyboard('{Enter}');
+    const dlg = screen.getByRole('dialog');
+    expect(await within(dlg).findByRole('alert')).toHaveTextContent('Nieprawidłowe hasło.');
+    expect(screen.getByLabelText('Hasło do konta')).toHaveValue('');
+    expect(screen.getByLabelText('Hasło do konta')).toHaveFocus();
+  });
+
+  it('po błędzie można poprawić hasło i ponowić: sukces zamyka okno', async () => {
+    const user = userEvent.setup();
+    action.mockResolvedValueOnce({ ok: false, message: 'Nieprawidłowe hasło.' })
+      .mockResolvedValueOnce({ ok: true, message: 'Wysłano polecenie wyłączenia.' });
+    await show({ state: 'ONLINE' });
+    await user.click(shutdown());
+    await user.type(screen.getByLabelText('Hasło do konta'), 'zle');
+    await user.keyboard('{Enter}');
+    await screen.findByRole('alert');
+    await user.type(screen.getByLabelText('Hasło do konta'), 'dobre');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(action).toHaveBeenLastCalledWith('/api/actions/shutdown', { password: 'dobre' }));
+    expect(await screen.findByText('Wysłano polecenie wyłączenia.')).toBeVisible();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('błąd z okna nie wraca po anulowaniu i ponownym otwarciu', async () => {
+    const user = userEvent.setup();
+    action.mockResolvedValue({ ok: false, message: 'Nieprawidłowe hasło.' });
+    await show({ state: 'ONLINE' });
+    await user.click(shutdown());
+    await user.type(screen.getByLabelText('Hasło do konta'), 'zle');
+    await user.keyboard('{Enter}');
+    await screen.findByRole('alert');
+    await user.click(screen.getByRole('button', { name: 'Anuluj' }));
+    await user.click(shutdown());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('po anulowaniu hasło nie zostaje w polu przy ponownym otwarciu', async () => {
     const user = userEvent.setup();
     await show({ state: 'ONLINE' });
@@ -122,6 +186,17 @@ describe('StatusCard: Wake-on-LAN', () => {
     expect(screen.getByRole('dialog')).toHaveAccessibleName('Włączyć Serwer główny?');
     await user.click(screen.getByRole('button', { name: 'Wyślij WoL' }));
     await waitFor(() => expect(action).toHaveBeenCalledWith('/api/actions/wake', undefined));
+  });
+
+  it('nieudany WoL zostawia okno z błędem, a Anuluj je zamyka', async () => {
+    const user = userEvent.setup();
+    action.mockResolvedValue({ ok: false, message: 'Usługa WoL nie odpowiada.' });
+    await show({ state: 'OFFLINE', icmp_ok: false, tcp_ok: false });
+    await user.click(wake());
+    await user.click(screen.getByRole('button', { name: 'Wyślij WoL' }));
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('Usługa WoL nie odpowiada.');
+    await user.click(screen.getByRole('button', { name: 'Anuluj' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('komunikat po akcji można zamknąć przyciskiem ✕', async () => {
