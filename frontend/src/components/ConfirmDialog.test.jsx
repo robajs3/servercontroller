@@ -70,4 +70,15 @@ describe('ConfirmDialog', () => {
     setup({ danger: true });
     expect(screen.getByRole('button', { name: 'Wyłącz' })).toHaveClass('danger');
   });
+  it('error pokazuje komunikat z rolą alert w oknie, a bez error nie ma alertu', () => {
+    const { rerender } = setup();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    rerender(
+      <ConfirmDialog open title="Wyłączyć Serwer?" error="Nieprawidłowe hasło." onConfirm={() => {}} onCancel={() => {}}>
+        <p>Treść okna</p>
+      </ConfirmDialog>,
+    );
+    expect(screen.getByRole('dialog')).toContainElement(screen.getByRole('alert'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Nieprawidłowe hasło.');
+  });
 });
