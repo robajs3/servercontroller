@@ -64,7 +64,7 @@ Kolumna „Dane”: **JSON** to prawdziwy endpoint backendu, **mock** to odpowie
 | `ContainerTimeline` | oś czasu awarii (dotyk, mysz, strzałki; podsumowanie na wąskich ekranach) | JSON + mock |
 | `pages/Docker` | tabela kontenerów, akcje, logi, zdarzenia | JSON + mock |
 | `pages/Stacks` | lista stosów, edytor compose i `.env`, wynik operacji | JSON + mock |
-| `pages/Camera` + `CameraSnap` | zdjęcie i podgląd na żywo | obrazy `/camera/*` (bez mocka) |
+| `pages/Camera` + `CameraSnap` | zdjęcie i podgląd na żywo, komunikat błędu zamiast zepsutego obrazka | obrazy `/camera/*` (bez mocka) |
 | `pages/Notifications` + `InstallBanner` | zgoda na push, progi alertów, urządzenia, historia, baner instalacji | JSON + mock (bez włączania push) |
 | `Layout`, `ui` (`Msg`, `Updated`), `useMsg` | szkielet, komunikaty z ✕ i znacznik „Zaktualizowano X s temu” | n/d |
 
@@ -73,7 +73,7 @@ Kolumna „Dane”: **JSON** to prawdziwy endpoint backendu, **mock** to odpowie
 - **F1 ✅** JSON API `/api/*` dla wszystkich widoków (bez wersjonowania `/v1`).
 - **F2 ✅** Vite + React, logowanie, routing, wspólny klient API (`api.js`: CSRF, 401, `Retry-After`).
 - **F3 ✅** Dashboard: status, sterowanie, wykresy, zasoby.
-- **F4 w toku:** strony Docker, Stosy, Kamera i Powiadomienia działają na JSON API, potwierdzenia operacji są w `ConfirmDialog`, a tryb mock obsługuje wszystkie strony poza kamerą (obrazy `/camera/*`). Do zrobienia: motyw jasny/ciemny, PWA z ostatnim statusem w cache, edytor stosów z podświetlaniem YAML i podglądem różnic, stan błędu w kamerze.
+- **F4 w toku:** strony Docker, Stosy, Kamera i Powiadomienia działają na JSON API, potwierdzenia operacji są w `ConfirmDialog`, kamera ma stan błędu, a tryb mock obsługuje wszystkie strony poza kamerą (obrazy `/camera/*`). Do zrobienia: motyw jasny/ciemny, PWA z ostatnim statusem w cache, edytor stosów z podświetlaniem YAML i podglądem różnic.
 
 ### Odstępstwa od pierwotnego planu
 
@@ -89,14 +89,14 @@ Właścicielem wszystkich funkcji jest **@robajs3** (projekt indywidualny). Stat
 | [Logowanie, 2FA i dziennik zdarzeń](#logowanie-2fa-i-dziennik-zdarzeń) | ✅ działa | @robajs3 |
 | [Status serwera głównego](#status-serwera-głównego) | ✅ działa | @robajs3 |
 | [Wykres pingów](#wykres-pingów) | ✅ działa | @robajs3 |
-| [Włączanie serwera (Wake-on-LAN)](#włączanie-serwera-wake-on-lan) | ✅ działa | @robajs3 |
-| [Wyłączanie serwera](#wyłączanie-serwera) | ✅ działa | @robajs3 |
+| [Włączanie serwera (Wake-on-LAN)](#włączanie-serwera-wake-on-lan) | 🧪 zaimplementowane, do potwierdzenia na sprzęcie | @robajs3 |
+| [Wyłączanie serwera](#wyłączanie-serwera) | 🧪 zaimplementowane, do potwierdzenia na sprzęcie | @robajs3 |
 | [Zasoby serwerów](#zasoby-serwerów) | ✅ działa | @robajs3 |
 | [Wykresy zasobów](#wykresy-zasobów) | ✅ działa | @robajs3 |
-| [Kontenery Docker](#kontenery-docker) | ✅ działa | @robajs3 |
+| [Kontenery Docker](#kontenery-docker) | ✅ działa, do potwierdzenia na sprzęcie | @robajs3 |
 | [Oś czasu awarii kontenerów](#oś-czasu-awarii-kontenerów) | ✅ działa | @robajs3 |
 | [Stosy docker compose](#stosy-docker-compose) | ✅ działa | @robajs3 |
-| [Podgląd z kamery](#podgląd-z-kamery) | ✅ działa | @robajs3 |
+| [Podgląd z kamery](#podgląd-z-kamery) | 🧪 zaimplementowane, do potwierdzenia na sprzęcie | @robajs3 |
 | [Powiadomienia push i alerty (PWA)](#powiadomienia-push-i-alerty-pwa) | ✅ działa | @robajs3 |
 
 ### Logowanie, 2FA i dziennik zdarzeń
@@ -204,7 +204,7 @@ Właścicielem wszystkich funkcji jest **@robajs3** (projekt indywidualny). Stat
 **Właściciel:** @robajs3 · **Status:** 🧪 zaimplementowane, do potwierdzenia na sprzęcie
 
 - **Co robi użytkownik:** widzi zdjęcie z kamery na dashboardzie, a na stronie „Kamera” włącza podgląd na żywo i pobiera zdjęcie.
-- **Widok:** karta ze zdjęciem odświeżanym co 10 s oraz osobna strona z obrazem MJPEG (5 klatek/s).
+- **Widok:** karta ze zdjęciem odświeżanym co 10 s oraz osobna strona z obrazem MJPEG (5 klatek/s). Gdy kamera nie odpowiada, zamiast obrazu jest komunikat błędu, a karta na dashboardzie ponawia próbę przy kolejnym odświeżeniu.
 - **Dane:** go2rtc (kamera USB → MJPEG), proxy we Flasku za logowaniem; `audit_log` dla podglądu i pobrania.
 - **Najtrudniejsze:** strumień przez Funnel bez WebRTC (stąd MJPEG) oraz to, że każdy podgląd zajmuje wątek serwera, więc limit jednoczesnych podglądów i czasu.
 - **Gotowe, gdy:** podgląd działa na telefonie, zatrzymuje się po zmianie karty lub po limicie czasu, a trzeci równoległy podgląd dostaje komunikat zamiast blokować serwer.
@@ -310,14 +310,14 @@ python -m unittest discover tests
 Testy z bazą wymagają osobnej, pustej bazy PostgreSQL o nazwie kończącej się na `test` (czyszczą tabele):
 `TEST_DATABASE_URL=postgresql+psycopg://panel:HASLO@localhost/paneltest python -m unittest discover tests`.
 
-**Frontend:** Vitest + Testing Library, 99 testów w 14 plikach:
+**Frontend:** Vitest + Testing Library, 113 testów w 16 plikach:
 
-- komponenty i logika: `ConfirmDialog`, `StatusCard`, `ContainerTimeline`, `timeline.js`, `useMsg`, `Msg`,
-- strony: `Login` (w tym odliczanie po 429), `Docker`, `Stacks` i `Notifications` (okna potwierdzenia i to, co po nich trafia do API),
+- komponenty i logika: `ConfirmDialog`, `StatusCard`, `CameraSnap`, `ContainerTimeline`, `timeline.js`, `useMsg`, `Msg`,
+- strony: `Login` (w tym odliczanie po 429), `Camera` (stan błędu), `Docker`, `Stacks` i `Notifications` (okna potwierdzenia i to, co po nich trafia do API; dodatkowo znacznik aktualizacji w Dockerze i `aria-pressed` w edytorze stosów),
 - mocki: ping i metryki, Docker, stosy i powiadomienia (kształt odpowiedzi, walidacja, błędy).
 
 Testy stron podmieniają `api.js`, więc nie sprawdzają backendu, a testy mocków sprawdzają same mocki, nie ich zgodność z backendem.
-Bez testów są m.in. `PingChart`, `ResourcesChart`, `ChartCanvas`, `ServerCard`, `Dashboard`, `Camera` i `pwa.js`.
+Bez testów są m.in. `PingChart`, `ResourcesChart`, `ChartCanvas`, `ServerCard`, `Dashboard` i `pwa.js`.
 
 ```
 cd frontend
@@ -359,3 +359,5 @@ W konsoli przeglądarki: `__mock.fail = true` (błąd sieci), `__mock.stale = tr
 
 Struktura: `src/pages/` (Dashboard, Docker, Stacks, Camera, Notifications, Login), `src/components/` (karty, wykresy Chart.js, baner instalacji),
 `src/api.js` (klient z tokenem CSRF i obsługą wygasłej sesji), `src/mocks/`, `src/pwa.js` (service worker, push). CSP bez zmian: brak inline JS, wszystko z własnego origin.
+
+Kontrast: biały tekst na przyciskach, zakładkach i aktywnej pozycji menu ma co najmniej 4,5:1 (zmienne `--acc-btn` #2563eb i `--bad-btn` #dc2626; zwykłe `--acc` i `--bad` zostają dla pasków, ikon i tekstu błędów). Kontrastów nie sprawdzają testy automatyczne.
