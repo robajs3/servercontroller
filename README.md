@@ -64,7 +64,7 @@ Kolumna „Dane”: **JSON** to prawdziwy endpoint backendu, **mock** to odpowie
 | `ContainerTimeline` | oś czasu awarii (dotyk, mysz, strzałki; podsumowanie na wąskich ekranach) | JSON + mock |
 | `pages/Docker` | tabela kontenerów, akcje, logi, zdarzenia | JSON + mock |
 | `pages/Stacks` | lista stosów, edytor compose i `.env`, wynik operacji | JSON + mock |
-| `pages/Camera` + `CameraSnap` | zdjęcie i podgląd na żywo, komunikat błędu zamiast zepsutego obrazka | obrazy `/camera/*` (bez mocka) |
+| `pages/Camera` + `CameraSnap` | zdjęcie i podgląd na żywo, komunikat błędu zamiast zepsutego obrazka | obrazy `/camera/*` (w trybie mock: `public/mock-camera.svg`, adresy w `cameraUrls.js`) |
 | `pages/Notifications` + `InstallBanner` | zgoda na push, progi alertów, urządzenia, historia, baner instalacji | JSON + mock (bez włączania push) |
 | `Layout`, `ui` (`Msg`, `Updated`), `useMsg` | szkielet, komunikaty z ✕ i znacznik „Zaktualizowano X s temu” | n/d |
 | `ErrorBoundary` | błąd renderowania jednej strony pokazuje komunikat z „Spróbuj ponownie”, nawigacja zostaje, zmiana ścieżki czyści błąd | n/d |
@@ -74,7 +74,7 @@ Kolumna „Dane”: **JSON** to prawdziwy endpoint backendu, **mock** to odpowie
 - **F1 ✅** JSON API `/api/*` dla wszystkich widoków (bez wersjonowania `/v1`).
 - **F2 ✅** Vite + React, logowanie, routing, wspólny klient API (`api.js`: CSRF z jednym ponowieniem po wygasłym tokenie, 401 z komunikatem „Sesja wygasła”, `Retry-After`, limit czasu żądania 15 s, odpowiedź 200 bez JSON-a traktowana jako błąd).
 - **F3 ✅** Dashboard: status, sterowanie, wykresy, zasoby.
-- **F4 w toku:** strony Docker, Stosy, Kamera i Powiadomienia działają na JSON API, potwierdzenia operacji są w `ConfirmDialog`, kamera ma stan błędu, a tryb mock obsługuje wszystkie strony poza kamerą (obrazy `/camera/*`). Do zrobienia: motyw jasny/ciemny, PWA z ostatnim statusem w cache, edytor stosów z podświetlaniem YAML i podglądem różnic.
+- **F4 w toku:** strony Docker, Stosy, Kamera i Powiadomienia działają na JSON API, potwierdzenia operacji są w `ConfirmDialog`, kamera ma stan błędu, a tryb mock obsługuje wszystkie strony, także kamerę (obrazek przykładowy). Do zrobienia: motyw jasny/ciemny, PWA z ostatnim statusem w cache, edytor stosów z podświetlaniem YAML i podglądem różnic.
 
 ### Odstępstwa od pierwotnego planu
 
@@ -312,11 +312,11 @@ python -m unittest discover tests
 Testy z bazą wymagają osobnej, pustej bazy PostgreSQL o nazwie kończącej się na `test` (czyszczą tabele):
 `TEST_DATABASE_URL=postgresql+psycopg://panel:HASLO@localhost/paneltest python -m unittest discover tests`.
 
-**Frontend:** Vitest + Testing Library, 202 testy w 24 plikach:
+**Frontend:** Vitest + Testing Library, 208 testów w 25 plikach:
 
 - klient API i hooki: `api.js` (CSRF, 401, limit czasu, odpowiedzi bez JSON-a, `action`), `usePoll`, `useNow`, `useCountdown`, `useMsg`,
 - komponenty i logika: `ConfirmDialog`, `StatusCard` (przyciski zależne od stanu, błędy w oknie potwierdzenia), `ServerCard`, `ErrorBoundary`, `Layout`, `CameraSnap`, `ContainerTimeline`, `ChartCanvas`, `timeline.js`, `Msg`,
-- strony: `Login` (w tym odliczanie po 429), `Camera` (stan błędu), `Docker`, `Stacks` i `Notifications` (okna potwierdzenia i to, co po nich trafia do API; dodatkowo znacznik aktualizacji w Dockerze i `aria-pressed` w edytorze stosów),
+- strony: `Login` (w tym odliczanie po 429), `Camera` (stan błędu, „Odśwież zdjęcie”), `cameraUrls.js`, `Docker`, `Stacks` i `Notifications` (okna potwierdzenia i to, co po nich trafia do API; dodatkowo znacznik aktualizacji w Dockerze i `aria-pressed` w edytorze stosów),
 - mocki: ping i metryki, Docker, stosy i powiadomienia (kształt odpowiedzi, walidacja, błędy).
 
 Testy stron podmieniają `api.js`, więc nie sprawdzają backendu, a testy mocków sprawdzają same mocki, nie ich zgodność z backendem.
@@ -356,7 +356,7 @@ kontenery, zdarzenia, start/stop/restart, logi), stosy (lista, pliki, zapis, now
 pojawia się po kilku sekundach) oraz powiadomienia (ustawienia, urządzenia, usuwanie urządzenia). Stan mocków jest w pamięci
 przeglądarki, więc odświeżenie strony przywraca dane początkowe.
 
-Bez mocka zostaje kamera (obrazy `/camera/*`, nie JSON) i włączanie push: mock zgłasza brak kluczy VAPID, więc przycisk „Włącz powiadomienia” kończy się błędem.
+Kamera w trybie mock pokazuje obrazek przykładowy (`public/mock-camera.svg`), bo `<img>` nie przechodzi przez mocki API. Bez mocka zostaje włączanie push: mock zgłasza brak kluczy VAPID, więc przycisk „Włącz powiadomienia” kończy się błędem.
 W konsoli przeglądarki: `__mock.fail = true` (błąd sieci), `__mock.stale = true` (brak świeżych pomiarów), `__mock.dockerDown = true`
 (agent Dockera niedostępny). Mocki są pisane ręcznie na podstawie `app/*.py` i nie są automatycznie porównywane z backendem, więc po zmianie API trzeba je poprawić.
 
