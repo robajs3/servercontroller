@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSession } from '../session.jsx';
-
-const SNAP = '/camera/snapshot', STREAM = '/camera/stream';
+import { SNAP, STREAM } from '../cameraUrls.js';
 
 export default function Camera() {
   const { camera_enabled, camera_max_seconds: MAX } = useSession();
@@ -17,6 +16,12 @@ export default function Camera() {
     setSnapSrc(`${SNAP}?t=${Date.now()}`);
     setStatus('Zatrzymano (widoczne zdjęcie).');
   }, []);
+  const refresh = () => {
+    if (live.current) return stop();          // w trakcie podglądu: zatrzymaj i pokaż zdjęcie
+    setFailed(false);
+    setSnapSrc(`${SNAP}?t=${Date.now()}`);
+    setStatus('');
+  };
   const start = () => {
     clearTimeout(timer.current); live.current = true; setFailed(false);
     setSnapSrc(`${STREAM}?t=${Date.now()}`);
@@ -36,7 +41,7 @@ export default function Camera() {
     <section className="card">
       <div className="row"><h3>Kamera</h3>
         <button onClick={start}>▶ Na żywo</button><button className="ghost" onClick={stop}>■ Stop</button>
-        <button className="ghost" onClick={stop}>Odśwież zdjęcie</button>
+        <button className="ghost" onClick={refresh}>Odśwież zdjęcie</button>
         <a className="tab" href={`${SNAP}?download=1`}>Pobierz zdjęcie</a></div>
       {failed && <p className="err" role="alert">Kamera niedostępna lub zbyt wiele podglądów naraz. Spróbuj ponownie za chwilę.</p>}
       <img ref={img} className="cam" alt="Podgląd kamery" src={snapSrc} hidden={failed}
