@@ -29,12 +29,21 @@ describe('Camera: stan błędu', () => {
     expect(img()).not.toBeVisible();
   });
 
-  it('„Odśwież zdjęcie” czyści błąd, daje nowy adres zdjęcia i status „Zatrzymano”', async () => {
+  it('„Odśwież zdjęcie” czyści błąd i daje nowy adres zdjęcia, bez statusu „Zatrzymano”', async () => {
     render(<Camera />);
     fireEvent.error(img());
     await userEvent.click(screen.getByRole('button', { name: 'Odśwież zdjęcie' }));
     expect(alert()).toBeNull();
     expect(img()).toBeVisible();
+    expect(img().getAttribute('src')).toMatch(/^\/camera\/snapshot\?t=\d+$/);
+    expect(screen.queryByText(/Zatrzymano/)).toBeNull();
+  });
+
+  it('„Odśwież zdjęcie” w trakcie podglądu na żywo zatrzymuje strumień i pokazuje zdjęcie', async () => {
+    render(<Camera />);
+    await userEvent.click(screen.getByRole('button', { name: '▶ Na żywo' }));
+    expect(img().getAttribute('src')).toMatch(/^\/camera\/stream\?t=\d+$/);
+    await userEvent.click(screen.getByRole('button', { name: 'Odśwież zdjęcie' }));
     expect(img().getAttribute('src')).toMatch(/^\/camera\/snapshot\?t=\d+$/);
     expect(screen.getByText('Zatrzymano (widoczne zdjęcie).')).toBeVisible();
   });
