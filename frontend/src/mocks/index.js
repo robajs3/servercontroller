@@ -5,6 +5,7 @@
 // docker/<key>/containers|events, akcje kontenerów (start/stop/restart) i logi,
 // stacks/<key> (lista, file, save, new, run, job; hasło do zapisu i nowego stosu: test).
 // notifications (+settings), push/delete oraz push/key (zawsze „brak kluczy VAPID”: włączenie push w trybie mock nie działa).
+// Kamera: <img> nie przechodzi przez mockRequest, więc adresy obrazów w trybie mock wskazują public/mock-camera.svg (cameraUrls.js).
 import { ApiError } from '../api.js';
 
 const ctl = (globalThis.__mock = { fail: false, stale: false, dockerDown: false });
@@ -20,7 +21,7 @@ let loggedIn = true;
 let tries = [];                              // czasy prób logowania (do symulacji limitu 429)
 const SESSION = {
   authenticated: true, csrf: 'mock', user: 'demo', main_name: 'Serwer główny (mock)',
-  camera_enabled: false, camera_max_seconds: 60,
+  camera_enabled: true, camera_max_seconds: 60,
   agents: [{ key: 'nas', name: 'NAS' }, { key: 'gpu', name: 'Serwer GPU' }],
 };
 
